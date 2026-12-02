@@ -748,9 +748,10 @@ async def async_heating(
     if heaters is None or not electric:
         return answer
     # Only before the heating statistics: the days they measured stay theirs,
-    # even those the window was narrowed from.
+    # even those the window was narrowed from. Up to the end of the period, even
+    # when the costs start after it.
     before, answer["unestimated"] = await async_before_heaters(
-        hass, entry, start, min(heaters, main), heaters=heaters
+        hass, entry, start, min(heaters, main, end), heaters=heaters
     )
     if before is not None:
         answer["estimated_days"] = before["estimated_days"]

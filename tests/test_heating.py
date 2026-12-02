@@ -10,7 +10,10 @@ from homeassistant.components.recorder.models import (
     StatisticMeanType,
     StatisticMetaData,
 )
-from homeassistant.components.recorder.statistics import async_import_statistics
+from homeassistant.components.recorder.statistics import (
+    async_add_external_statistics,
+    async_import_statistics,
+)
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers import device_registry as dr
@@ -37,6 +40,7 @@ from custom_components.electricity_contracts.const import (
 
 from .conftest import (
     FIRST_HOUR,
+    STATISTIC_ID,
     TEMPERATURE_ID,
     TEMPO_CONTRACT,
     TEMPO_PERIODS,
@@ -760,6 +764,59 @@ async def test_days_before_the_heaters_whatever_the_period(
         hass, hass_ws_client, entry, start="2026-03-05", end="2026-03-12"
     )
     assert later["estimated_days"] == whole["estimated_days"][3:11]
+
+
+@pytest.mark.usefixtures("sources")
+async def test_days_before_the_costs_end_with_the_period(
+    hass: HomeAssistant, hass_ws_client: WebSocketGenerator
+) -> None:
+    await hass.config.async_update(time_zone="Europe/Paris")
+    # The Linky only knows the first 10 days in total, then hour by hour.
+    house = [6.0 + 2 * day for day in range(DAYS)]
+    rows: list[StatisticData] = []
+    total = 0.0
+    for day, kwh in enumerate(house):
+        midnight = FIRST_HOUR + timedelta(days=day, hours=MIDNIGHT)
+        for hour in range(1 if day < 10 else 24):
+            value = kwh * 1000 / (1 if day < 10 else 24)
+            total += value
+            rows.append(
+                StatisticData(
+                    start=midnight + timedelta(hours=hour), state=value, sum=total
+                )
+            )
+    async_add_external_statistics(
+        hass,
+        StatisticMetaData(
+            mean_type=StatisticMeanType.NONE,
+            has_sum=True,
+            name="Linky",
+            source="linky",
+            statistic_id=STATISTIC_ID,
+            unit_class="energy",
+            unit_of_measurement="Wh",
+        ),
+        rows,
+    )
+    await add_temperature(
+        hass, [18.0 - day for day in range(DAYS) for _ in range(24)], first=MIDNIGHT
+    )
+    await add_energy(hass, HEATER_A, hourly([28.0, 30.0]), days_later=14)
+    entry = await setup_entry(
+        hass,
+        make_entry(
+            [TEMPO_CONTRACT],
+            options={
+                CONF_TEMPERATURE: TEMPERATURE_ID,
+                SECTION_HEATING: {CONF_HEATING_STATISTICS: [HEATER_A]},
+            },
+        ),
+    )
+    # The costs start on 12 March: the period still ends on 6 March.
+    answer = await heating(hass, hass_ws_client, entry, end="2026-03-06")
+    assert answer["before"]["start"] == "2026-03-02"
+    assert answer["before"]["end"] == "2026-03-06"
+    assert len(answer["estimated_days"]) == 5
 
 
 @pytest.mark.usefixtures("sources")
