@@ -4,6 +4,7 @@ import json
 from unittest.mock import patch
 
 import pytest
+from elec_tariffs import ContractKind
 from homeassistant.components.diagnostics import REDACTED
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
@@ -14,11 +15,24 @@ from pytest_homeassistant_custom_component.components.diagnostics import (
 from pytest_homeassistant_custom_component.typing import ClientSessionGenerator
 
 from custom_components.electricity_contracts.const import (
+    CONF_HEATING_STATISTICS,
+    CONF_INDOOR_TEMPERATURES,
     CONF_RTE_CLIENT_ID,
     CONF_RTE_CLIENT_SECRET,
+    CONF_TEMPERATURE,
+    CONF_WATER_STATISTIC,
+    PRICING_ENTITY,
+    SECTION_HEATING,
+    SECTION_WATER,
 )
 
-from .conftest import MANUAL_CONTRACT, TEMPO_CONTRACT, busy_recorder, make_entry
+from .conftest import (
+    MANUAL_CONTRACT,
+    TEMPO_CONTRACT,
+    busy_recorder,
+    contract_subentry,
+    make_entry,
+)
 
 
 @pytest.mark.usefixtures("statistic", "sources")
@@ -52,6 +66,34 @@ async def test_diagnostics_hide_personal_data(
         "waiting": None,
     }
     assert costing["actual"]["last_hour"] == "2026-03-02T23:00:00+00:00"
+
+
+@pytest.mark.usefixtures("statistic", "sources")
+async def test_diagnostics_hide_the_names_of_the_home(
+    hass: HomeAssistant, hass_client: ClientSessionGenerator
+) -> None:
+    entry = make_entry(
+        [
+            contract_subentry(
+                "Spot",
+                uid="sensor001",
+                kind=ContractKind.BASE,
+                pricing=PRICING_ENTITY,
+                price_entity="sensor.kitchen_price",
+            )
+        ],
+        options={
+            CONF_TEMPERATURE: "sensor.garden_temperature",
+            CONF_INDOOR_TEMPERATURES: ["sensor.bedroom_temperature"],
+            SECTION_HEATING: {CONF_HEATING_STATISTICS: ["sensor.living_room_heater"]},
+            SECTION_WATER: {CONF_WATER_STATISTIC: "sensor.bathroom_boiler"},
+        },
+    )
+    entry.add_to_hass(hass)
+    await hass.config_entries.async_setup(entry.entry_id)
+    text = json.dumps(await get_diagnostics_for_config_entry(hass, hass_client, entry))
+    for room in ("kitchen", "garden", "bedroom", "living_room", "bathroom"):
+        assert room not in text
 
 
 @pytest.mark.usefixtures("statistic", "sources")
