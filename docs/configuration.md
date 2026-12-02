@@ -8,7 +8,7 @@ La page de l'intégration a deux boutons : **Ajouter un contrat d'électricité*
 
 Choisissez la statistique horaire d'énergie de votre compteur. Il faut une énergie (Wh, kWh…) avec un total cumulé et des données, comme la statistique qu'importe l'App Linky.
 
-Vous pouvez la changer plus tard avec **Reconfigurer**, par exemple après un changement de compteur. Toutes les statistiques sont alors recalculées.
+Vous pouvez la changer plus tard avec **Reconfigurer**, par exemple après un changement de compteur. Toutes les statistiques sont alors recalculées. La source prend le nom de la nouvelle statistique, ou « Sans compteur ». Un nom que vous avez choisi est gardé, s'il ne contient pas le numéro du compteur.
 
 **Sans compteur**, laissez le champ vide : la source s'appelle « Sans compteur » (une seule possible). Rien n'est valorisé, mais la page Contrats montre le contrat en cours, le prix du kWh maintenant et sur 24 h, la couleur Tempo de demain et les jours rouges et blancs restants. Avec des statistiques de chauffage (un compteur de gaz, des radiateurs), l'onglet Chauffage fonctionne aussi, sans la part dans la maison ; sa période suit ces statistiques. Les onglets Comprendre et Comparer ont besoin du compteur. Reconfigurer avec une statistique les fait apparaître.
 
@@ -70,7 +70,7 @@ La roue dentée **Configurer** ouvre un menu de quatre pages. Chacune s'enregist
 
 ### Température intérieure
 
-**Thermomètres intérieurs** (facultatif) : une ou plusieurs températures, moyennées. Le simulateur de réglage de l'onglet Chauffage part de cette température ; sans elle, il est désactivé.
+**Thermomètres intérieurs** (facultatif) : une ou plusieurs températures, moyennées. Le simulateur de réglage de l'onglet Chauffage part de leur moyenne les jours où le logement a été chauffé. Sans thermomètre, il est désactivé.
 
 ### Chauffage et eau chaude
 
@@ -100,7 +100,7 @@ Les anciennes lignes « Période de prix » vont toutes seules dans leur contrat
 
 The integration's page has two buttons: **Add an electricity contract** and **Add a gas contract**. Each contract tells its energy under its name. A contract's pencil changes it, and the **Configure** cog sets the temperatures, the heating and the Tempo backup.
 
-**Consumption source**: choose the hourly energy statistic of your meter. It must be an energy (Wh, kWh…) with a running total and some data, like the statistic the Linky app imports. **Reconfigure** changes it later, for example after a meter change. Every statistic is then computed again.
+**Consumption source**: choose the hourly energy statistic of your meter. It must be an energy (Wh, kWh…) with a running total and some data, like the statistic the Linky app imports. **Reconfigure** changes it later, for example after a meter change. Every statistic is then computed again. The source takes the name of the new statistic, or "No meter". A name you chose is kept, unless it holds the meter number.
 
 **Without a meter**, leave the field empty: the source is called "No meter" (only one). Nothing is costed, but the Contracts page shows the contract in force, the price of a kWh now and over 24 hours, tomorrow's Tempo color and the red and white days left. With heating statistics (a gas meter, heaters), the Heating tab works too, without the share of the home; its period follows those statistics. The Understand and Compare tabs need the meter. Reconfiguring with a statistic brings them.
 
@@ -146,7 +146,7 @@ The reference price is downloaded once a day from the CRE's website, with the mo
 **Options**: the **Configure** cog opens a menu of four pages. Each one is saved on its own and keeps what the others set.
 
 - **Outdoor temperature**: an **outdoor thermometer** (optional), a temperature sensor that keeps statistics. It relates the consumption to the weather, adds the temperature to the trend chart and brings the Heating tab. **Use Open-Meteo weather** (optional, off by default): the temperature comes from [Open-Meteo](https://open-meteo.com/), free and without an account, hour by hour from the first day of consumption. The home's location (Settings > System > General), rounded to 0.1° (about 10 km), is sent to Open-Meteo. The temperature is recorded as a statistic of the entry ("Outdoor temperature (Open-Meteo)"), and the last days are asked again at each update, since Open-Meteo corrects them a few days later. With an outdoor sensor, Open-Meteo only gives the days before the sensor's first day. This helps with the daily Linky history. The tabs read both sources. Unticking the option clears the statistic. Data under CC BY 4.0.
-- **Indoor temperature**: **indoor thermometers** (optional), one or several temperatures, averaged. The setting simulator of the Heating tab starts from this temperature; without it, the simulator is off.
+- **Indoor temperature**: **indoor thermometers** (optional), one or several temperatures, averaged. The setting simulator of the Heating tab starts from their average on the days the home was heated. Without a thermometer, the simulator is off.
 - **Heating and hot water**: with nothing but the outdoor temperature, the Heating tab estimates the heating from the source's consumption and the weather. To measure it:
   - **Heating consumption statistics**: one or several energy totals in kWh (one per heater, or the gas meter), summed. Statistics read once a day are accepted: those days are counted without a typical day.
   - **Energy of the heating**: electricity, already part of the source and costed at the prices of the electricity contract in force, hour by hour; or gas, costed at the gas contract in force.

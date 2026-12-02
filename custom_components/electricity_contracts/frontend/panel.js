@@ -58,7 +58,7 @@ const STRINGS = {
     simOutdoor: "Outdoor temperature",
     simIndoor: "Indoor temperature",
     simPeriodMean: "period average: {value}",
-    simYourIndoor: "your thermometers: {value}",
+    simYourIndoor: "your thermometers on heated days: {value}",
     simHeatPerDay: "of heating a day",
     simNoIndoor: "Choose one or several indoor thermometers in the heating options to simulate a setting.",
     simNoIndoorData: "Your indoor thermometers recorded nothing over this period.",
@@ -69,7 +69,7 @@ const STRINGS = {
     simDelta: "{cost} a day compared with {temperature} ({energy}).",
     simDeltaEnergy: "{energy} a day compared with {temperature}.",
     simCurrent: "Your current temperature.",
-    simInfo: "The simulator extends the line of the Weather card: each degree warmer inside counts as a degree colder outside. It starts from {indoor}, the average of your thermometers over the period.",
+    simInfo: "The simulator extends the line of the Weather card: each degree warmer inside counts as a degree colder outside. It starts from {indoor}, the average of your thermometers on the days of the period when the home was heated.",
     simInfoPrices: "The kWh are split like {source}: {share} in off-peak hours, at current prices, excluding the subscription.",
     simSourceHeating: "your heating's",
     simSourceHome: "the home's consumption",
@@ -393,7 +393,7 @@ const STRINGS = {
     simOutdoor: "Température extérieure",
     simIndoor: "Température intérieure",
     simPeriodMean: "moyenne de la période : {value}",
-    simYourIndoor: "vos thermomètres : {value}",
+    simYourIndoor: "vos thermomètres les jours chauffés : {value}",
     simHeatPerDay: "de chauffage par jour",
     simNoIndoor: "Choisissez un ou plusieurs thermomètres intérieurs dans les options du chauffage pour simuler un réglage.",
     simNoIndoorData: "Vos thermomètres intérieurs n'ont rien enregistré sur cette période.",
@@ -404,7 +404,7 @@ const STRINGS = {
     simDelta: "{cost} par jour par rapport à {temperature} ({energy}).",
     simDeltaEnergy: "{energy} par jour par rapport à {temperature}.",
     simCurrent: "Votre température actuelle.",
-    simInfo: "Le simulateur prolonge la droite de la carte Météo : chaque degré de plus dedans compte comme un degré de moins dehors. Il part de {indoor}, la moyenne de vos thermomètres sur la période.",
+    simInfo: "Le simulateur prolonge la droite de la carte Météo : chaque degré de plus dedans compte comme un degré de moins dehors. Il part de {indoor}, la moyenne de vos thermomètres les jours de la période où le logement a été chauffé.",
     simInfoPrices: "Les kWh sont partagés comme {source} : {share} en heures creuses, aux prix actuels, hors abonnement.",
     simSourceHeating: "ceux de votre chauffage",
     simSourceHome: "la consommation de la maison",
@@ -1398,6 +1398,11 @@ function pad(value) {
   return String(value).padStart(2, "0");
 }
 
+// A bucket that only holds days known in total: kWh without any cost.
+function costless(bucket) {
+  return bucket.daily && !Object.keys(bucket.contracts).length;
+}
+
 function lastDayOf(isoEnd) {
   // The end of a window is the first hour left out, in French time.
   const day = isoEnd.slice(0, 10);
@@ -1768,9 +1773,9 @@ class ElectricityContractsPanel extends HTMLElement {
       if (count !== this._loadCount) return;
       if (data && data.series) {
         // The time chart also shows the days only known in total; the other
-        // charts compare costs.
+        // charts compare costs, so they keep the buckets with costed hours.
         data.energySeries = data.series;
-        data.series = data.series.filter((bucket) => !bucket.daily);
+        data.series = data.series.filter((bucket) => !costless(bucket));
       }
       this._request = window;
       this._data = data;
@@ -2445,7 +2450,13 @@ class ElectricityContractsPanel extends HTMLElement {
         return { value: (bucket) => bucket.energy, format: (value) => this._kwh(value), axis: (value, digits) => `${this._number(value, digits)} kWh` };
       case "price":
         return {
-          value: (bucket) => (bucket.actual !== null && bucket.energy > 0 ? bucket.actual / bucket.energy : null),
+          // The kWh only known in total have no cost: they stay out of the price.
+          value: (bucket) => {
+            // Both come rounded to the Wh: so is their difference, or 0 kWh
+            // of hours could leave a residue that divides the cost.
+            const energy = Math.round((bucket.energy - bucket.daily_energy) * 1000) / 1000;
+            return bucket.actual !== null && energy > 0 ? bucket.actual / energy : null;
+          },
           format: (value) => this._average(value),
           axis: (value, digits) => this._money(value, Math.max(digits, 2)),
         };
@@ -2454,11 +2465,17 @@ class ElectricityContractsPanel extends HTMLElement {
     }
   }
 
-  // The months the data covers only in part, at both ends of the period.
+  // The months the data covers only in part, at both ends of the period. A cost
+  // or a price also leaves out the days only known in total.
   _partialBuckets() {
     const partial = new Set();
     const series = this._timeBuckets().items;
     if (this._data.group_by !== "month" || !series.length) return partial;
+    if (this._measureNow() !== "energy") {
+      series.forEach((bucket, index) => {
+        if (bucket.daily && !costless(bucket)) partial.add(index);
+      });
+    }
     const range = this._energyRange();
     if (range.start.slice(8, 10) !== "01") partial.add(0);
     const [year, month, day] = lastDayOf(range.end).split("-").map(Number);
@@ -2722,7 +2739,7 @@ class ElectricityContractsPanel extends HTMLElement {
     const actual = { id: ACTUAL, name: this._t({ energy: "consumption", price: "averagePrice" }[this._measureNow()] || "actual") };
     const buckets = this._timeBuckets();
     // A day only known in total has no cost: that is not a missing contract.
-    const missing = buckets.items.some((bucket) => bucket.actual === null && !bucket.daily);
+    const missing = buckets.items.some((bucket) => bucket.actual === null && !costless(bucket));
     const temperatures = this._bucketTemperatures();
     const measure = this._measureOf();
     const partial = this._partialBuckets();
@@ -4224,7 +4241,9 @@ class ElectricityContractsPanel extends HTMLElement {
   _renderCompare() {
     if (!this._costed()) return [this._noCosts()];
     const contracts = [...this._data.contracts].sort((first, second) => first.total_cost - second.total_cost);
-    const actual = this._data.actual;
+    // The contracts are compared with what was paid only when a contract was in
+    // force at every hour: the others cost nothing in the actual cost.
+    const actual = this._data.saving === null ? null : this._data.actual;
     const inForce = this._contractsInForce();
     const mine = inForce.length === 1 ? inForce[0].id : null;
     // Only contracts waiting for their prices: nothing to compare yet.
@@ -4237,7 +4256,7 @@ class ElectricityContractsPanel extends HTMLElement {
     return [
       this._renderRanking(contracts, actual, mine),
       this._renderBill(),
-      actual && this._billContract !== mine ? this._renderGap() : null,
+      this._data.actual && this._billContract !== mine ? this._renderGap() : null,
     ];
   }
 
@@ -4250,9 +4269,10 @@ class ElectricityContractsPanel extends HTMLElement {
     const best = contracts[0];
     if (!best) return null;
     if (!actual) return this._lead(best.name, contracts.length > 1 ? this._t("isCheapest") : null);
-    if (actual.total_cost - best.total_cost >= 0.5) {
-      const saving = actual.total_cost - best.total_cost;
-      return this._lead(best.name, this._t("wouldSave", { amount: this._money(saving, 0), change: this._percent(-saving / actual.total_cost) }));
+    const saving = this._data.saving;
+    if (saving >= 0.5) {
+      // Against the best contract the integration found.
+      return this._lead(this._data.best, this._t("wouldSave", { amount: this._money(saving, 0), change: this._percent(-saving / actual.total_cost) }));
     }
     const name = mine && this._data.contracts.find((contract) => contract.id === mine).name;
     const next = contracts.find((contract) => contract.id !== mine && contract.total_cost - actual.total_cost >= 0.5);

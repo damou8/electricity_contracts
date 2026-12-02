@@ -1,6 +1,6 @@
 """Tests of the Heating tab's command."""
 
-from datetime import timedelta
+from datetime import date, timedelta
 from typing import Any
 
 import pytest
@@ -37,6 +37,7 @@ from custom_components.electricity_contracts.const import (
     ENERGY_GAS,
     SECTION_HEATING,
 )
+from custom_components.electricity_contracts.heating import _Day, _estimated
 
 from .conftest import (
     FIRST_HOUR,
@@ -286,6 +287,28 @@ async def test_estimated_from_the_source(
     assert estimated["heating_cost"] > 0
     assert answer["simulator"]["indoor"] is None
     assert answer["simulator"]["off_peak_share"] == pytest.approx(1 / 3, abs=1e-3)
+
+
+@pytest.mark.usefixtures("sources")
+async def test_simulator_starts_from_the_heated_days(
+    hass: HomeAssistant, hass_ws_client: WebSocketGenerator, cold_days: list[float]
+) -> None:
+    del cold_days
+    # 25 °C inside on 2 March, at 18 °C outside: a day without heating.
+    await add_indoor(hass, [25.0] * 24 + [19.0] * 24 * (DAYS - 1))
+    entry = await setup_entry(
+        hass,
+        make_entry(
+            [TEMPO_CONTRACT],
+            options={
+                CONF_TEMPERATURE: TEMPERATURE_ID,
+                CONF_INDOOR_TEMPERATURES: [INDOOR],
+            },
+        ),
+    )
+    answer = await heating(hass, hass_ws_client, entry)
+    assert answer["weather"]["base"] == pytest.approx(18.0)
+    assert answer["simulator"]["indoor"] == 19.0
 
 
 @pytest.mark.usefixtures("statistic", "sources")
@@ -864,3 +887,16 @@ async def test_gas_heating_isnt_estimated_before_its_meter(
         [],
         None,
     )
+
+
+def test_estimate_shares_only_the_days_with_a_temperature() -> None:
+    weather = {"base": 18.0, "linear": 2.0, "square": 0.0, "reach": 30.0}
+    house = {
+        date(2026, 1, 1): _Day(energy=30.0, cost=6.0),
+        date(2026, 1, 2): _Day(energy=10.0, cost=1.0),
+    }
+    # Only 1 January has an outdoor temperature: 10 degrees under the base.
+    estimated = _estimated(weather, {date(2026, 1, 1): 8.0}, house)
+    assert estimated["heating"] == pytest.approx(20.0)
+    assert estimated["share"] == pytest.approx(20 / 30, abs=1e-4)
+    assert estimated["heating_cost"] == pytest.approx(4.0)
