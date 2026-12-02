@@ -345,6 +345,9 @@ async def test_bill_split_where_prices_change(
     [
         ({"entry_id": "unknown"}, "not_found"),
         ({"start": "2026-03-02", "end": "2026-03-01"}, "invalid_format"),
+        # Days whose next day would overflow are refused, not a crash.
+        ({"start": "0001-01-01"}, "invalid_format"),
+        ({"end": "9999-12-31"}, "invalid_format"),
         ({"contract_id": "unknown"}, "not_found"),
     ],
 )

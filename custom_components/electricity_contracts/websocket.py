@@ -25,6 +25,7 @@ from homeassistant.helpers.recorder import get_instance
 
 from .bill import Bill, async_bill
 from .comparison import (
+    DAY,
     GroupBy,
     async_compare,
     async_series,
@@ -279,8 +280,8 @@ async def ws_entries(
     {
         vol.Required("type"): f"{DOMAIN}/compare",
         vol.Required(ATTR_ENTRY_ID): cv.string,
-        vol.Required(ATTR_START): cv.date,
-        vol.Required(ATTR_END): cv.date,
+        vol.Required(ATTR_START): DAY,
+        vol.Required(ATTR_END): DAY,
     }
 )
 @async_response
@@ -366,8 +367,8 @@ async def ws_compare(
         vol.Required("type"): f"{DOMAIN}/bill",
         vol.Required(ATTR_ENTRY_ID): cv.string,
         vol.Required(ATTR_CONTRACT_ID): cv.string,
-        vol.Required(ATTR_START): cv.date,
-        vol.Required(ATTR_END): cv.date,
+        vol.Required(ATTR_START): DAY,
+        vol.Required(ATTR_END): DAY,
     }
 )
 @async_response
@@ -401,8 +402,8 @@ async def ws_bill(
     {
         vol.Required("type"): f"{DOMAIN}/insights",
         vol.Required(ATTR_ENTRY_ID): cv.string,
-        vol.Required(ATTR_START): cv.date,
-        vol.Required(ATTR_END): cv.date,
+        vol.Required(ATTR_START): DAY,
+        vol.Required(ATTR_END): DAY,
     }
 )
 @async_response
@@ -430,8 +431,8 @@ async def ws_insights(
     {
         vol.Required("type"): f"{DOMAIN}/heating",
         vol.Required(ATTR_ENTRY_ID): cv.string,
-        vol.Required(ATTR_START): cv.date,
-        vol.Required(ATTR_END): cv.date,
+        vol.Required(ATTR_START): DAY,
+        vol.Required(ATTR_END): DAY,
     }
 )
 @async_response
@@ -459,7 +460,7 @@ async def ws_heating(
     {
         vol.Required("type"): f"{DOMAIN}/dpe",
         vol.Required(ATTR_ENTRY_ID): cv.string,
-        vol.Required(ATTR_END): cv.date,
+        vol.Required(ATTR_END): DAY,
     }
 )
 @async_response

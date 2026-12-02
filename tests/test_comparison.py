@@ -4,6 +4,7 @@ from datetime import UTC, date, datetime
 from typing import Any
 from unittest.mock import patch
 
+import probatio as vol
 import pytest
 from elec_tariffs import ContractKind, PricePeriod, Tranche
 from homeassistant.components.recorder.statistics import (
@@ -215,6 +216,23 @@ async def test_compare_before_any_data(hass: HomeAssistant) -> None:
     )
     assert response["contracts"] == []
     assert response["start"] == "2026-03-01T00:00:00+01:00"
+
+
+@pytest.mark.usefixtures("statistic", "sources")
+async def test_compare_action_refuses_days_out_of_range(hass: HomeAssistant) -> None:
+    entry = await setup_entry(hass, make_entry([TEMPO_CONTRACT]))
+    with pytest.raises(vol.Invalid):
+        await hass.services.async_call(
+            DOMAIN,
+            SERVICE_COMPARE,
+            {
+                ATTR_CONFIG_ENTRY_ID: entry.entry_id,
+                "start": "2026-03-01",
+                "end": "9999-12-31",
+            },
+            blocking=True,
+            return_response=True,
+        )
 
 
 @pytest.mark.parametrize(

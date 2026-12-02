@@ -22,7 +22,7 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.typing import ConfigType
 
-from .comparison import async_compare, comparison_response, day_start
+from .comparison import DAY, async_compare, comparison_response, day_start
 from .const import (
     CONF_CONTRACT,
     CONF_END,
@@ -71,8 +71,8 @@ RECOMPUTE_SCHEMA = vol.Schema({vol.Required(ATTR_CONFIG_ENTRY_ID): cv.string})
 COMPARE_SCHEMA = vol.Schema(
     {
         vol.Required(ATTR_CONFIG_ENTRY_ID): cv.string,
-        vol.Required(ATTR_START): cv.date,
-        vol.Required(ATTR_END): cv.date,
+        vol.Required(ATTR_START): DAY,
+        vol.Required(ATTR_END): DAY,
         vol.Optional(ATTR_CONTRACTS): vol.All(cv.ensure_list, [cv.string]),
     }
 )
