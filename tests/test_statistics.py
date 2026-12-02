@@ -361,6 +361,16 @@ async def test_manual_contract_without_prices_waits(hass: HomeAssistant) -> None
     assert not await rows(hass, f"{OFFER}_cost")
 
 
+async def test_older_history_is_costed(hass: HomeAssistant) -> None:
+    entry = await setup_entry(hass, make_entry([BASE_CONTRACT]))
+    # The Linky app imported the day before, without changing the later sums.
+    await add_statistic(hass, hours=24, first=-24)
+    await refresh(hass, entry)
+    found = (await rows(hass, f"{BASE}_energy_base"))[f"{BASE}_energy_base"]
+    assert len(found) == 72
+    assert found[0]["start"] == (FIRST_HOUR - timedelta(days=1)).timestamp()
+
+
 async def test_removed_contract_is_cleared(hass: HomeAssistant) -> None:
     entry = await setup_entry(hass, make_entry([TEMPO_CONTRACT, BASE_CONTRACT]))
     assert await rows(hass, f"{BASE}_cost")

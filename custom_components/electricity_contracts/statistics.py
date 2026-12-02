@@ -207,6 +207,8 @@ class _State:
     source_object: str | None = None
     source_start: float | None = None
     source_sum: float | None = None
+    source_first: float | None = None
+    """Start of the source's first hour when it was last costed."""
     first_hour: float | None = None
     series: dict[str, dict[str, Any]] = field(default_factory=dict)
 
@@ -227,6 +229,7 @@ class _State:
                 source_object=data["source_object"],
                 source_start=data["source_start"],
                 source_sum=data["source_sum"],
+                source_first=data.get("source_first"),
                 first_hour=data.get("first_hour"),
                 series=series,
             )
@@ -239,6 +242,7 @@ class _State:
             "source_object": self.source_object,
             "source_start": self.source_start,
             "source_sum": self.source_sum,
+            "source_first": self.source_first,
             "first_hour": self.first_hour,
             "series": self.series,
         }
@@ -558,10 +562,17 @@ class StatisticsWriter:
     async def _async_clear_outdated(self, series: Mapping[str, _Series]) -> None:
         state = self._state
         to_clear: list[str] = []
+        source_first = await self._async_source_first()
         if (
             self._recompute_all
             or state.source_object != self.prefix
             or await self._async_source_rewritten()
+            # Older history imported later: its hours are costed too.
+            or (
+                source_first is not None
+                and state.source_first is not None
+                and source_first < state.source_first
+            )
         ):
             if state.series:
                 _LOGGER.info("Writing every statistic of %s again", self.entry.title)
@@ -578,6 +589,16 @@ class StatisticsWriter:
                 # Statistics left by an earlier installation would mix with new ones.
                 to_clear.extend(item.ids)
         await self._async_clear(sorted(set(to_clear)))
+        state.source_first = source_first
+
+    async def _async_source_first(self) -> float | None:
+        """Return the start of the source's first hour, as a timestamp."""
+        if self.source_id is None:
+            return None
+        first = await get_instance(self.hass).async_add_executor_job(
+            first_statistic_hour, self.hass, self.source_id
+        )
+        return first.timestamp() if first is not None else None
 
     async def _async_source_rewritten(self) -> bool:
         """Tell whether the source changed at the last hour costed before."""
