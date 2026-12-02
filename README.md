@@ -29,6 +29,8 @@ Le détail des champs et des options est dans [Configuration](docs/configuration
 
 ## La page Contrats
 
+Tous les utilisateurs de Home Assistant ont cette page, administrateurs ou non : elle leur montre votre consommation et vos coûts. Seul un administrateur peut changer les contrats et les options.
+
 Choisissez la période en haut de chaque onglet : mois, saison (septembre à août), année, 12 derniers mois ou dates.
 
 - **Suivi** : le contrat en cours et ses prix, le prix du kWh maintenant et sur 24 h, ce que demain devrait coûter, le budget de la saison (avec les jours Tempo rouges et blancs restants), puis le coût réel, la consommation et le prix moyen de la période, mois par mois avec la température extérieure, et la part du chauffage et de l'eau chaude quand leurs statistiques électriques sont renseignées.
@@ -110,6 +112,8 @@ Then:
 Every field and option is described in [Configuration](docs/configuration.md#english).
 
 ### The Contracts page
+
+Every Home Assistant user has this page, administrator or not: it shows them your consumption and costs. Only an administrator can change the contracts and options.
 
 Pick the period at the top of each tab: month, season (September to August), year, last 12 months or dates.
 
