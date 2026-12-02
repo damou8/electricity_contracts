@@ -2454,7 +2454,9 @@ class ElectricityContractsPanel extends HTMLElement {
         return {
           // The kWh only known in total have no cost: they stay out of the price.
           value: (bucket) => {
-            const energy = bucket.energy - (bucket.daily_energy || 0);
+            // Both come rounded to the Wh: so is their difference, or 0 kWh
+            // of hours could leave a residue that divides the cost.
+            const energy = Math.round((bucket.energy - bucket.daily_energy) * 1000) / 1000;
             return bucket.actual !== null && energy > 0 ? bucket.actual / energy : null;
           },
           format: (value) => this._average(value),
