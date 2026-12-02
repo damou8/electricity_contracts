@@ -55,7 +55,7 @@ Le coût réel est recalculé quand une période de vigueur change. Tout est rec
 
 Une heure dont la couleur Tempo ou le prix n'est pas encore connu attend : le calcul reprend dès qu'ils arrivent.
 
-L'action **Electricity Contracts : Recalculer** (`electricity_contracts.recompute`, champ `config_entry_id`) efface et recalcule toutes les statistiques d'une source.
+L'action **Electricity Contracts : Recalculer** (`electricity_contracts.recompute`, champ `config_entry_id`) efface et recalcule toutes les statistiques d'une source. Seul un administrateur peut la lancer.
 
 ## Action Comparer
 
@@ -129,7 +129,7 @@ Names follow the server language.
   - the source changes;
   - the Linky app imports a different history.
 
-  An hour whose Tempo color or price isn't known yet waits. The action `electricity_contracts.recompute` (field `config_entry_id`) writes every statistic of a source again.
+  An hour whose Tempo color or price isn't known yet waits. The action `electricity_contracts.recompute` (field `config_entry_id`) writes every statistic of a source again. Only an administrator can run it.
 
 ### Data updates
 
