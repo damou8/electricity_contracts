@@ -62,6 +62,7 @@ from .data import (
     source_statistic,
 )
 from .statistics import (
+    ClearFailedError,
     CostingStatus,
     RecorderNotStartedError,
     SeriesStatus,
@@ -289,9 +290,8 @@ class ElectricityContractsCoordinator(DataUpdateCoordinator[ElectricityContracts
         self.weather = WeatherWriter(hass, config_entry, OpenMeteoClient(session))
 
     async def _async_setup(self) -> None:
-        """Load the cache and find the first day of consumption."""
+        """Load the cache and what was written."""
         self._cache = _Cache.from_store(await self._store.async_load())
-        self._first_day = await self._async_first_day()
         await self.costing.async_load()
         await self.weather.async_load()
 
@@ -345,7 +345,9 @@ class ElectricityContractsCoordinator(DataUpdateCoordinator[ElectricityContracts
 
     async def _async_update_data(self) -> ElectricityContractsData:
         """Fetch what is missing, then cost the hours not costed yet."""
-        assert self._first_day is not None
+        # Read at every update: the Linky app can import older history later,
+        # and its Tempo seasons are then needed too.
+        self._first_day = await self._async_first_day()
         now = dt_util.utcnow()
         entry_contracts = contracts(self.config_entry)
         needed_prices = sorted(
@@ -426,6 +428,10 @@ class ElectricityContractsCoordinator(DataUpdateCoordinator[ElectricityContracts
             raise UpdateFailed(
                 translation_domain=DOMAIN, translation_key="recorder_starting"
             ) from err
+        except ClearFailedError as err:
+            raise UpdateFailed(
+                translation_domain=DOMAIN, translation_key="recorder_busy"
+            ) from err
         await self._async_wait_for_recorder()
         self._update_price_issues(costing, contracts(self.config_entry))
         return ElectricityContractsData(
@@ -494,6 +500,7 @@ class ElectricityContractsCoordinator(DataUpdateCoordinator[ElectricityContracts
         self, needed: list[PricesKey], now: datetime
     ) -> bool:
         changed = False
+        failure: TrvError | None = None
         max_age = timedelta(hours=PRICES_MAX_AGE_HOURS)
         for kind, kva in needed:
             key = _prices_key(kind, kva)
@@ -503,16 +510,19 @@ class ElectricityContractsCoordinator(DataUpdateCoordinator[ElectricityContracts
             try:
                 periods = await self.trv.async_price_periods(kind, kva)
             except TrvError as err:
-                changed |= self._record_failure(SOURCE_PRICES, err, now)
+                failure = err
                 continue
             self._cache.prices[key] = periods
             self._cache.prices_fetched[key] = now
-            self._record_success(SOURCE_PRICES)
             changed = True
-        return changed
+        return (
+            self._record_outcome(SOURCE_PRICES, now, failure=failure, fetched=changed)
+            or changed
+        )
 
     async def _async_refresh_gas(self, needed: list[GasProfile], now: datetime) -> bool:
         changed = False
+        failure: PrvgError | None = None
         max_age = timedelta(hours=PRICES_MAX_AGE_HOURS)
         for profile in needed:
             fetched = self._cache.gas_fetched.get(profile)
@@ -521,13 +531,15 @@ class ElectricityContractsCoordinator(DataUpdateCoordinator[ElectricityContracts
             try:
                 periods = await self.prvg.async_price_periods(profile)
             except PrvgError as err:
-                changed |= self._record_failure(SOURCE_GAS, err, now)
+                failure = err
                 continue
             self._cache.gas_prices[profile] = periods
             self._cache.gas_fetched[profile] = now
-            self._record_success(SOURCE_GAS)
             changed = True
-        return changed
+        return (
+            self._record_outcome(SOURCE_GAS, now, failure=failure, fetched=changed)
+            or changed
+        )
 
     async def _async_refresh_weather(self, now: datetime) -> bool:
         """Write the Open-Meteo temperature; return whether the cache changed.
@@ -537,8 +549,9 @@ class ElectricityContractsCoordinator(DataUpdateCoordinator[ElectricityContracts
         assert self._first_day is not None
         try:
             await self.weather.async_update(self._first_day, now)
-        except RecorderNotStartedError:
-            # Cleared at the next update, once Home Assistant has started.
+        except RecorderNotStartedError, ClearFailedError:
+            # Cleared at the next update, once Home Assistant has started or
+            # the recorder can.
             return False
         except WeatherError as err:
             return self._record_failure(SOURCE_WEATHER, err, now)
@@ -614,6 +627,23 @@ class ElectricityContractsCoordinator(DataUpdateCoordinator[ElectricityContracts
             return False
         self._cache.failing_since[source] = now
         return True
+
+    def _record_outcome(
+        self,
+        source: str,
+        now: datetime,
+        *,
+        failure: Exception | None,
+        fetched: bool,
+    ) -> bool:
+        """Record how a source fetched several keys; return whether the cache changed.
+
+        One key failing is enough for the source to keep failing: the keys that
+        come back don't clear it.
+        """
+        if failure is not None:
+            return self._record_failure(source, failure, now)
+        return self._record_success(source) if fetched else False
 
     def _record_success(self, source: str) -> bool:
         if self.last_errors.pop(source, None) is not None:
