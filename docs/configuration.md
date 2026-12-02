@@ -88,7 +88,7 @@ Les couleurs Tempo viennent du calendrier public de RTE, sans compte. S'il ne fo
 2. Ouvrez l'API [Tempo Like Supply Contract](https://data.rte-france.com/catalog/-/api/consumption/Tempo-Like-Supply-Contract/v1.1) et choisissez **S'abonner à l'API** : cela crée une application.
 3. Copiez son ID client et son secret.
 
-Les identifiants sont vérifiés à l'enregistrement. Videz les deux champs pour n'utiliser que le calendrier public.
+Les identifiants sont vérifiés à l'enregistrement. Le secret enregistré n'est pas affiché : laissez-le vide pour le garder. Videz l'identifiant client pour n'utiliser que le calendrier public.
 
 ## Mise à jour depuis la 0.6
 
@@ -157,6 +157,6 @@ The reference price is downloaded once a day from the CRE's website, with the mo
   2. Open the [Tempo Like Supply Contract](https://data.rte-france.com/catalog/-/api/consumption/Tempo-Like-Supply-Contract/v1.1) API and choose **S'abonner à l'API**: this creates an application.
   3. Copy its client ID and secret.
 
-  The credentials are checked when saved. Clear both fields to use the public calendar only.
+  The credentials are checked when saved. The saved secret isn't shown: leave it empty to keep it. Clear the client ID to use the public calendar only.
 
 **Upgrading from 0.6**: the old "Price period" rows move into their electricity contract on their own. The old "Gas price" rows become a gas contract "Gas · my prices", in force every day, without a subscription: add it to its price periods if you want it counted. The indoor thermometers move to an options page of their own. The statistics already written don't change.

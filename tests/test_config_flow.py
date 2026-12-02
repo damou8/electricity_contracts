@@ -381,11 +381,8 @@ async def open_page(hass: HomeAssistant, options: dict[str, Any], page: str) -> 
             },
             id="heating",
         ),
-        pytest.param(
-            "rte",
-            {CONF_RTE_CLIENT_ID: "my-id", CONF_RTE_CLIENT_SECRET: "my-secret"},
-            id="rte",
-        ),
+        # The secret never goes back to the browser.
+        pytest.param("rte", {CONF_RTE_CLIENT_ID: "my-id"}, id="rte"),
     ],
 )
 async def test_options_suggest_the_current_values(
@@ -427,6 +424,20 @@ async def test_options_save_checked_credentials(
         CONF_RTE_CLIENT_SECRET: "my-secret",
     }
     sources.official.async_check_credentials.assert_awaited_once()
+    assert sources.official_class.call_args.args[1:] == ("my-id", "my-secret")
+
+
+async def test_options_keep_the_saved_secret(
+    hass: HomeAssistant, sources: Sources
+) -> None:
+    result = await options_page(
+        hass,
+        "rte",
+        {CONF_RTE_CLIENT_ID: "my-id"},
+        options={CONF_RTE_CLIENT_ID: "my-id", CONF_RTE_CLIENT_SECRET: "my-secret"},
+    )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["data"][CONF_RTE_CLIENT_SECRET] == "my-secret"
     assert sources.official_class.call_args.args[1:] == ("my-id", "my-secret")
 
 

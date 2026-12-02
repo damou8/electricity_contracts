@@ -101,7 +101,7 @@
       },
       "rte": {
         "title": "Tempo backup: RTE's official API",
-        "description": "Optional. If RTE's public calendar stops answering, the official API takes over. Create a free application for the “Tempo Like Supply Contract” API on data.rte-france.com, then enter its credentials. Clear both fields to stop using it.",
+        "description": "Optional. If RTE's public calendar stops answering, the official API takes over. Create a free application for the “Tempo Like Supply Contract” API on data.rte-france.com, then enter its credentials. The saved secret isn't shown: leave it empty to keep it. Clear the client ID to stop using the API.",
         "data": {
           "rte_client_id": "Client ID",
           "rte_client_secret": "Client secret"

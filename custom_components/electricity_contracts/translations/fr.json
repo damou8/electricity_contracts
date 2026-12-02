@@ -101,7 +101,7 @@
       },
       "rte": {
         "title": "Secours Tempo : API officielle de RTE",
-        "description": "Facultatif. Si le calendrier public de RTE ne répond plus, l'API officielle prend le relais. Créez une application gratuite pour l'API « Tempo Like Supply Contract » sur data.rte-france.com, puis saisissez ses identifiants. Videz les deux champs pour ne plus l'utiliser.",
+        "description": "Facultatif. Si le calendrier public de RTE ne répond plus, l'API officielle prend le relais. Créez une application gratuite pour l'API « Tempo Like Supply Contract » sur data.rte-france.com, puis saisissez ses identifiants. Le secret enregistré n'est pas affiché : laissez-le vide pour le garder. Videz l'identifiant client pour ne plus utiliser l'API.",
         "data": {
           "rte_client_id": "ID client",
           "rte_client_secret": "Secret client"
