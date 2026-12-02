@@ -377,6 +377,16 @@ async def test_rewritten_source_rewrites_everything(hass: HomeAssistant) -> None
     assert found[-1]["sum"] == pytest.approx(48.0)
 
 
+async def test_older_history_is_costed(hass: HomeAssistant) -> None:
+    entry = await setup_entry(hass, make_entry([BASE_CONTRACT]))
+    # The Linky app imported the day before, without changing the later sums.
+    await add_statistic(hass, hours=24, first=-24)
+    await refresh(hass, entry)
+    found = (await rows(hass, f"{BASE}_energy_base"))[f"{BASE}_energy_base"]
+    assert len(found) == 72
+    assert found[0]["start"] == (FIRST_HOUR - timedelta(days=1)).timestamp()
+
+
 async def test_inconsistent_series_is_rewritten(hass: HomeAssistant) -> None:
     entry = await setup_entry(hass, make_entry([BASE_CONTRACT]))
     get_instance(hass).async_clear_statistics([f"{BASE}_cost_fixed"])
