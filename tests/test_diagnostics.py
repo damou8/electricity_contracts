@@ -17,6 +17,7 @@ from pytest_homeassistant_custom_component.typing import ClientSessionGenerator
 from custom_components.electricity_contracts.const import (
     CONF_HEATING_STATISTICS,
     CONF_INDOOR_TEMPERATURES,
+    CONF_PRICE_ENTITY,
     CONF_RTE_CLIENT_ID,
     CONF_RTE_CLIENT_SECRET,
     CONF_TEMPERATURE,
@@ -91,7 +92,14 @@ async def test_diagnostics_hide_the_names_of_the_home(
     )
     entry.add_to_hass(hass)
     await hass.config_entries.async_setup(entry.entry_id)
-    text = json.dumps(await get_diagnostics_for_config_entry(hass, hass_client, entry))
+    result = await get_diagnostics_for_config_entry(hass, hass_client, entry)
+    options = result["entry"]["options"]
+    assert options[CONF_TEMPERATURE] == REDACTED
+    assert options[CONF_INDOOR_TEMPERATURES] == REDACTED
+    assert options[SECTION_HEATING][CONF_HEATING_STATISTICS] == REDACTED
+    assert options[SECTION_WATER][CONF_WATER_STATISTIC] == REDACTED
+    assert result["entry"]["subentries"][0]["data"][CONF_PRICE_ENTITY] == REDACTED
+    text = json.dumps(result)
     for room in ("kitchen", "garden", "bedroom", "living_room", "bathroom"):
         assert room not in text
 
