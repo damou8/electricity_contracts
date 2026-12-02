@@ -22,7 +22,10 @@ from pytest_homeassistant_custom_component.components.recorder.common import (
     async_wait_recording_done,
 )
 
-from custom_components.electricity_contracts.comparison import async_wait_for_recorder
+from custom_components.electricity_contracts.comparison import (
+    DAY,
+    async_wait_for_recorder,
+)
 from custom_components.electricity_contracts.const import (
     DOMAIN,
     SERVICE_COMPARE,
@@ -398,3 +401,14 @@ async def test_setup_retries_while_the_recorder_is_busy(
     await async_wait_recording_done(hass)
     ids = await async_list_statistic_ids(hass)
     assert any(item["source"] == DOMAIN for item in ids) is written
+
+
+@pytest.mark.parametrize("day", ["2000-01-01", "2099-12-31"])
+def test_day_accepts_the_bounds(day: str) -> None:
+    assert DAY(day) == date.fromisoformat(day)
+
+
+@pytest.mark.parametrize("day", ["1999-12-31", "2100-01-01", "garbage"])
+def test_day_refuses_what_is_out_of_bounds(day: str) -> None:
+    with pytest.raises(vol.Invalid):
+        DAY(day)
