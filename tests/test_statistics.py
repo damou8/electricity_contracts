@@ -383,11 +383,21 @@ async def test_removed_contract_is_cleared(hass: HomeAssistant) -> None:
     assert await rows(hass, f"{TEMPO}_cost")
 
 
-async def test_rewritten_source_rewrites_everything(hass: HomeAssistant) -> None:
+async def test_rewritten_source_rewrites_everything(
+    hass: HomeAssistant, caplog: pytest.LogCaptureFixture
+) -> None:
     entry = await setup_entry(hass, make_entry([BASE_CONTRACT]))
     # The Linky app imported the history again, with other values.
     await add_statistic(hass, wh=1000.0)
     await refresh(hass, entry)
+    # The log names the entry, without the meter number of its title.
+    ours = [
+        record.getMessage()
+        for record in caplog.records
+        if record.name.startswith("custom_components.electricity_contracts")
+    ]
+    assert f"Writing every statistic of entry {entry.entry_id} again" in ours
+    assert not [message for message in ours if "00000000000000" in message]
     found = (await rows(hass, f"{BASE}_energy_base"))[f"{BASE}_energy_base"]
     assert len(found) == 48
     assert found[-1]["sum"] == pytest.approx(48.0)
