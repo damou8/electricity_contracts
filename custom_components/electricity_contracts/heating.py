@@ -51,6 +51,8 @@ _UNCOSTED_TOLERANCE = 0.001
 # the heating statistics is fitted on.
 _YEAR = timedelta(days=365)
 _MIN_WARM_DAYS = 7
+_WARM_DAY_WATER = 2.0
+"""A warm day is all hot water up to this many times the water of a day."""
 
 
 def _local(timestamp: float) -> datetime:
@@ -329,15 +331,17 @@ def _water_of_day(
 ) -> tuple[float, float | None]:
     """Return the hot water of a day, measured or estimated, and its cost.
 
-    Estimated, it is `water_per_day` at most, and all of a `warm` day: such a
-    day doesn't heat.
+    Estimated, it is `water_per_day` at most, and all of a `warm` day that
+    used up to `_WARM_DAY_WATER` times that: such a day doesn't heat. One that
+    used more did heat, at night for instance.
     """
     if water is not None:
         measured = water.days.get(day)
         return (measured.energy, measured.priced) if measured else (0.0, 0.0)
     if water_per_day is None:
         return 0.0, 0.0
-    energy = item.energy if warm else min(item.energy, water_per_day)
+    all_water = warm and item.energy <= _WARM_DAY_WATER * water_per_day
+    energy = item.energy if all_water else min(item.energy, water_per_day)
     if item.priced is None or not item.energy:
         return energy, None
     return energy, item.priced * energy / item.energy
