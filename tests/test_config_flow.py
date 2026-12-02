@@ -441,6 +441,20 @@ async def test_options_keep_the_saved_secret(
     assert sources.official_class.call_args.args[1:] == ("my-id", "my-secret")
 
 
+async def test_options_new_client_id_needs_its_secret(
+    hass: HomeAssistant, sources: Sources
+) -> None:
+    result = await options_page(
+        hass,
+        "rte",
+        {CONF_RTE_CLIENT_ID: "other-id"},
+        options={CONF_RTE_CLIENT_ID: "my-id", CONF_RTE_CLIENT_SECRET: "my-secret"},
+    )
+    assert result["type"] is FlowResultType.FORM
+    assert result["errors"] == {"base": "incomplete_credentials"}
+    sources.official.async_check_credentials.assert_not_called()
+
+
 @pytest.mark.usefixtures("sources")
 async def test_options_clear_credentials(hass: HomeAssistant) -> None:
     result = await options_page(
@@ -461,6 +475,12 @@ async def test_options_clear_credentials(hass: HomeAssistant) -> None:
             None,
             "incomplete_credentials",
             id="no_secret",
+        ),
+        pytest.param(
+            {CONF_RTE_CLIENT_SECRET: "my-secret"},
+            None,
+            "incomplete_credentials",
+            id="no_client_id",
         ),
         pytest.param(
             {CONF_RTE_CLIENT_ID: "my-id", CONF_RTE_CLIENT_SECRET: "bad"},
