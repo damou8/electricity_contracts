@@ -11,6 +11,7 @@ periods, the consumption source, or the source's past values (a Linky import
 started again).
 """
 
+import asyncio
 import hashlib
 import json
 import logging
@@ -69,7 +70,7 @@ from .prices import first_statistic_hour, hourly_prices
 _LOGGER = logging.getLogger(__name__)
 
 # Bump to rewrite every statistic after a change in how costs are computed.
-COSTING_VERSION = 3
+COSTING_VERSION = 4
 STATE_VERSION = 1
 ACTUAL = "actual"
 _HOUR = timedelta(hours=1)
@@ -77,6 +78,9 @@ _EPOCH = datetime(2000, 1, 1, tzinfo=UTC)
 # How far before the last hour written to read the source again, so that a daily
 # row can be told from an hourly one by the rows around it.
 _LOOKBACK = timedelta(days=2)
+# How long to wait for the recorder to clear statistics, in seconds. A clear
+# queued behind a first import can wait minutes.
+_CLEAR_TIMEOUT = 600
 
 _NAMES: Mapping[str, Mapping[str, str]] = {
     "en": {
@@ -128,6 +132,10 @@ _TRANCHE_NAMES: Mapping[str, Mapping[Tranche, str]] = {
 
 class RecorderNotStartedError(Exception):
     """Statistics must be cleared, and the recorder only does it once started."""
+
+
+class ClearFailedError(Exception):
+    """The recorder didn't clear statistics in time, or failed to."""
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -199,6 +207,8 @@ class _State:
     source_object: str | None = None
     source_start: float | None = None
     source_sum: float | None = None
+    source_first: float | None = None
+    """Start of the source's first hour when it was last costed."""
     first_hour: float | None = None
     series: dict[str, dict[str, Any]] = field(default_factory=dict)
 
@@ -219,6 +229,7 @@ class _State:
                 source_object=data["source_object"],
                 source_start=data["source_start"],
                 source_sum=data["source_sum"],
+                source_first=data.get("source_first"),
                 first_hour=data.get("first_hour"),
                 series=series,
             )
@@ -231,6 +242,7 @@ class _State:
             "source_object": self.source_object,
             "source_start": self.source_start,
             "source_sum": self.source_sum,
+            "source_first": self.source_first,
             "first_hour": self.first_hour,
             "series": self.series,
         }
@@ -550,10 +562,17 @@ class StatisticsWriter:
     async def _async_clear_outdated(self, series: Mapping[str, _Series]) -> None:
         state = self._state
         to_clear: list[str] = []
+        source_first = await self._async_source_first()
         if (
             self._recompute_all
             or state.source_object != self.prefix
             or await self._async_source_rewritten()
+            # Older history imported later: its hours are costed too.
+            or (
+                source_first is not None
+                and state.source_first is not None
+                and source_first < state.source_first
+            )
         ):
             if state.series:
                 _LOGGER.info("Writing every statistic of %s again", self.entry.title)
@@ -570,6 +589,16 @@ class StatisticsWriter:
                 # Statistics left by an earlier installation would mix with new ones.
                 to_clear.extend(item.ids)
         await self._async_clear(sorted(set(to_clear)))
+        state.source_first = source_first
+
+    async def _async_source_first(self) -> float | None:
+        """Return the start of the source's first hour, as a timestamp."""
+        if self.source_id is None:
+            return None
+        first = await get_instance(self.hass).async_add_executor_job(
+            first_statistic_hour, self.hass, self.source_id
+        )
+        return first.timestamp() if first is not None else None
 
     async def _async_source_rewritten(self) -> bool:
         """Tell whether the source changed at the last hour costed before."""
@@ -756,7 +785,11 @@ async def async_statistic_first_day(
 
 
 async def async_clear_statistics(hass: HomeAssistant, ids: list[str]) -> None:
-    """Clear statistics and wait until the recorder has done it."""
+    """Clear statistics and wait until the recorder has done it.
+
+    Raise ClearFailedError if it hasn't after `_CLEAR_TIMEOUT`: the recorder
+    only says when a clear worked, so after a database error it never would.
+    """
     if not ids:
         return
     # The recorder only runs its queue once Home Assistant has started:
@@ -774,7 +807,11 @@ async def async_clear_statistics(hass: HomeAssistant, ids: list[str]) -> None:
         hass.loop.call_soon_threadsafe(_set_done)
 
     get_instance(hass).async_clear_statistics(ids, on_done=_on_done)
-    await done
+    try:
+        async with asyncio.timeout(_CLEAR_TIMEOUT):
+            await done
+    except TimeoutError as err:
+        raise ClearFailedError from err
 
 
 async def async_remove_statistics(hass: HomeAssistant, entry_id: str) -> None:
