@@ -266,9 +266,12 @@ async def test_reconfigure_without_meter_and_back(hass: HomeAssistant) -> None:
 
 
 @pytest.mark.usefixtures("statistic")
-async def test_reconfigure_keeps_a_title_of_your_own(hass: HomeAssistant) -> None:
+@pytest.mark.parametrize("statistic_id", [STATISTIC_ID, None])
+async def test_reconfigure_keeps_a_title_of_your_own(
+    hass: HomeAssistant, statistic_id: str | None
+) -> None:
     await add_statistic(hass, OTHER_STATISTIC_ID)
-    entry = make_entry()
+    entry = make_entry(statistic_id=statistic_id)
     entry.add_to_hass(hass)
     hass.config_entries.async_update_entry(entry, title="Home")
     result = await entry.start_reconfigure_flow(hass)
