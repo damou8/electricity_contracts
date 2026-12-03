@@ -16,6 +16,7 @@ from homeassistant.config_entries import ConfigSubentryData
 from custom_components.electricity_contracts.const import FRANCE_TIME_ZONE
 from custom_components.electricity_contracts.data import Contract, contracts
 from custom_components.electricity_contracts.outlook import (
+    _a_year_before,
     _history,
     _peak_shares,
     _place_colors,
@@ -223,3 +224,45 @@ def test_split_like_the_color() -> None:
         _split_like(hours[:20], [1.0] * 20, colors, {TempoColor.RED: 0.25})
         == [1.0] * 20
     )
+
+
+@pytest.mark.parametrize(
+    ("moment", "expected"),
+    [
+        pytest.param(
+            datetime(2027, 1, 15, 6, tzinfo=FRANCE_TIME_ZONE),
+            datetime(2026, 1, 15, 6, tzinfo=FRANCE_TIME_ZONE),
+            id="winter",
+        ),
+        # The previous season had a 29 February: the same day, not a day earlier.
+        pytest.param(
+            datetime(2025, 3, 10, 0, tzinfo=FRANCE_TIME_ZONE),
+            datetime(2024, 3, 10, 0, tzinfo=FRANCE_TIME_ZONE),
+            id="after_29_february",
+        ),
+        pytest.param(
+            datetime(2024, 2, 29, 12, tzinfo=FRANCE_TIME_ZONE),
+            datetime(2023, 3, 1, 12, tzinfo=FRANCE_TIME_ZONE),
+            id="29_february",
+        ),
+        pytest.param(
+            datetime(2029, 3, 1, 0, tzinfo=FRANCE_TIME_ZONE),
+            datetime(2028, 3, 1, 0, tzinfo=FRANCE_TIME_ZONE),
+            id="leap_year_before",
+        ),
+        # The day French time changes: still a whole hour, a year before.
+        pytest.param(
+            datetime(2027, 10, 31, 4, tzinfo=FRANCE_TIME_ZONE),
+            datetime(2026, 10, 31, 4, tzinfo=FRANCE_TIME_ZONE),
+            id="time_change",
+        ),
+        # Summer time a year before too.
+        pytest.param(
+            datetime(2026, 7, 1, 8, tzinfo=FRANCE_TIME_ZONE),
+            datetime(2025, 7, 1, 8, tzinfo=FRANCE_TIME_ZONE),
+            id="summer",
+        ),
+    ],
+)
+def test_a_year_before(moment: datetime, expected: datetime) -> None:
+    assert _a_year_before(moment.astimezone(UTC)) == expected

@@ -2,7 +2,7 @@
 
 import logging
 import secrets
-from collections.abc import Callable, Coroutine
+from collections.abc import Callable, Coroutine, Mapping
 from datetime import date, timedelta
 from typing import Any, override
 
@@ -393,6 +393,9 @@ async def async_validate_statistic(
     if statistic_id not in metadata:
         raise InvalidStatisticError(reason="statistic_not_found")
     _, meta = metadata[statistic_id]
+    # Costing what the integration writes would count its own results.
+    if meta["source"] == DOMAIN:
+        raise InvalidStatisticError(reason="statistic_ours")
     if meta["unit_of_measurement"] not in EnergyConverter.VALID_UNITS:
         raise InvalidStatisticError(reason="statistic_not_energy")
     if not meta["has_sum"]:
@@ -480,6 +483,20 @@ async def async_energy_statistics(
     )
 
 
+def _already_configured(statistic_id: str | None) -> str:
+    """Return why a source can't be added twice."""
+    return "already_configured" if statistic_id else "no_meter_configured"
+
+
+def _heating_statistics(options: Mapping[str, Any]) -> set[str]:
+    """Return the statistics of the heating and of the hot water of a source."""
+    heating = options.get(SECTION_HEATING) or {}
+    found = set(heating.get(CONF_HEATING_STATISTICS) or [])
+    if water := heating.get(CONF_WATER_STATISTIC):
+        found.add(water)
+    return found
+
+
 class ElectricityContractsConfigFlow(ConfigFlow, domain=DOMAIN):
     """Add a consumption source."""
 
@@ -498,7 +515,7 @@ class ElectricityContractsConfigFlow(ConfigFlow, domain=DOMAIN):
         if user_input is not None:
             statistic_id = user_input.get(CONF_STATISTIC_ID)
             await self.async_set_unique_id(statistic_id or NO_METER)
-            self._abort_if_unique_id_configured()
+            self._abort_if_unique_id_configured(error=_already_configured(statistic_id))
             if not statistic_id:
                 return self.async_create_entry(title=self._no_meter_title(), data={})
             try:
@@ -527,6 +544,20 @@ class ElectricityContractsConfigFlow(ConfigFlow, domain=DOMAIN):
             ),
             errors=errors,
         )
+
+    async def _async_source_title(
+        self, entry: ConfigEntry, statistic_id: str | None
+    ) -> str:
+        """Check the new source of an entry; return the title it would give.
+
+        Raise InvalidStatisticError if it can't be used.
+        """
+        if not statistic_id:
+            return self._no_meter_title()
+        if statistic_id in _heating_statistics(entry.options):
+            # It would be counted in the consumption and in the heating.
+            raise InvalidStatisticError(reason="statistic_is_heating")
+        return await async_validate_statistic(self.hass, statistic_id)
 
     def _no_meter_title(self) -> str:
         language = self.hass.config.language.split("-")[0]
@@ -561,13 +592,11 @@ class ElectricityContractsConfigFlow(ConfigFlow, domain=DOMAIN):
             unique_id = statistic_id or NO_METER
             if unique_id != entry.unique_id:
                 await self.async_set_unique_id(unique_id)
-                self._abort_if_unique_id_configured()
-            try:
-                title = (
-                    await async_validate_statistic(self.hass, statistic_id)
-                    if statistic_id
-                    else self._no_meter_title()
+                self._abort_if_unique_id_configured(
+                    error=_already_configured(statistic_id)
                 )
+            try:
+                title = await self._async_source_title(entry, statistic_id)
             except InvalidStatisticError as err:
                 errors[CONF_STATISTIC_ID] = err.reason
             else:
@@ -751,6 +780,9 @@ class ElectricityContractsOptionsFlow(OptionsFlow):
                 client_secret = current.get(CONF_RTE_CLIENT_SECRET, "")
             if not client_id and not client_secret:
                 return self._save({}, keys)
+            if (client_id, client_secret) == tuple(current.get(key) for key in keys):
+                # Unchanged: saving them again needs no answer from RTE.
+                return self._save({}, ())
             if error := await self._check_credentials(client_id, client_secret):
                 errors["base"] = error
             else:

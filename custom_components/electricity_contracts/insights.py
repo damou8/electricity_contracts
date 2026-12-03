@@ -4,7 +4,14 @@ import math
 from datetime import date, datetime, timedelta
 from typing import Any
 
-from elec_tariffs import ContractKind, TempoColor, Tranche, season_bounds, season_of
+from elec_tariffs import (
+    ContractKind,
+    TempoColor,
+    Tranche,
+    fixed_cost_per_day,
+    season_bounds,
+    season_of,
+)
 from homeassistant.components.recorder.statistics import (
     StatisticsRow,
     statistics_during_period,
@@ -507,7 +514,7 @@ def _tempo(
                 item.value: round(
                     peak * period.prices[Tranche(f"{item.value}_hp")]
                     + off_peak * period.prices[Tranche(f"{item.value}_hc")]
-                    + period.fixed_per_year / 365,
+                    + fixed_cost_per_day(period.fixed_per_year, tomorrow),
                     2,
                 )
                 for item in TempoColor
