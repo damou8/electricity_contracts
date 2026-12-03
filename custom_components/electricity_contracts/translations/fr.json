@@ -27,10 +27,14 @@
       "statistic_not_energy": "Cette statistique n'est pas une énergie (Wh, kWh…).",
       "statistic_no_sum": "Cette statistique n'a pas de total cumulé : choisissez une statistique de consommation, comme celle qu'importe l'App Linky.",
       "statistic_no_data": "Cette statistique n'a encore aucune donnée.",
-      "statistic_daily": "Cette statistique n'a que des valeurs quotidiennes : elles ne peuvent pas être réparties entre heures creuses et heures pleines. Activez la courbe de charge (consommation horaire) dans votre espace Enedis et dans l'App Linky."
+      "statistic_daily": "Cette statistique n'a que des valeurs quotidiennes : elles ne peuvent pas être réparties entre heures creuses et heures pleines. Activez la courbe de charge (consommation horaire) dans votre espace Enedis et dans l'App Linky.",
+      "statistic_ours": "L'intégration écrit elle-même cette statistique. Choisissez celle du compteur.",
+      "statistic_is_heating": "Cette source utilise déjà cette statistique pour son chauffage ou son eau chaude. Choisissez celle du compteur."
     },
     "abort": {
-      "already_configured": "Cette statistique est déjà configurée."
+      "already_configured": "Cette statistique est déjà configurée.",
+      "no_meter_configured": "Une source sans compteur existe déjà.",
+      "reconfigure_successful": "La source est modifiée."
     }
   },
   "options": {
@@ -129,7 +133,9 @@
       "water_other_energy": "Eau chaude : vos statistiques du chauffage comptent déjà l'eau chaude, sa statistique doit donc avoir la même énergie qu'elles.",
       "indoor_statistic_not_found": "Thermomètres intérieurs : l'un d'eux ne garde pas de statistiques. Il lui faut la classe d'état measurement.",
       "indoor_statistic_not_temperature": "Thermomètres intérieurs : l'un d'eux ne mesure pas une température (°C, °F…).",
-      "indoor_statistic_no_mean": "Thermomètres intérieurs : l'un d'eux n'a pas de moyenne horaire. Il lui faut la classe d'état measurement."
+      "indoor_statistic_no_mean": "Thermomètres intérieurs : l'un d'eux n'a pas de moyenne horaire. Il lui faut la classe d'état measurement.",
+      "heating_statistic_ours": "Statistiques du chauffage : l'intégration écrit elle-même l'une d'elles. Choisissez les statistiques du chauffage seul.",
+      "water_statistic_ours": "Eau chaude : l'intégration écrit elle-même cette statistique. Choisissez celle de l'eau chaude seule."
     }
   },
   "config_subentries": {
@@ -282,6 +288,9 @@
       },
       "create_entry": {
         "default": "Le contrat apparaît dans la page [Contrats](/electricity-contracts) dès que ses coûts sont calculés sur tout l'historique."
+      },
+      "abort": {
+        "reconfigure_successful": "Le contrat est modifié."
       }
     },
     "gas_contract": {
@@ -404,6 +413,9 @@
       },
       "create_entry": {
         "default": "L'onglet Chauffage de la page [Contrats](/electricity-contracts) compte maintenant le gaz au prix de ce contrat."
+      },
+      "abort": {
+        "reconfigure_successful": "Le contrat est modifié."
       }
     }
   },
