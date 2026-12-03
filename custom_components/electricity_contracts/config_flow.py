@@ -732,12 +732,23 @@ class ElectricityContractsOptionsFlow(OptionsFlow):
     async def async_step_rte(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
-        """Enter the credentials of RTE's official API, or clear them."""
+        """Enter the credentials of RTE's official API, or clear them.
+
+        The saved secret never goes back to the browser: left empty, it is kept
+        for the same client ID.
+        """
         errors: dict[str, str] = {}
         keys = (CONF_RTE_CLIENT_ID, CONF_RTE_CLIENT_SECRET)
+        current = self.config_entry.options
         if user_input is not None:
             client_id = user_input.get(CONF_RTE_CLIENT_ID, "").strip()
             client_secret = user_input.get(CONF_RTE_CLIENT_SECRET, "").strip()
+            if (
+                client_id
+                and not client_secret
+                and client_id == current.get(CONF_RTE_CLIENT_ID)
+            ):
+                client_secret = current.get(CONF_RTE_CLIENT_SECRET, "")
             if not client_id and not client_secret:
                 return self._save({}, keys)
             if error := await self._check_credentials(client_id, client_secret):
@@ -750,12 +761,14 @@ class ElectricityContractsOptionsFlow(OptionsFlow):
                     },
                     keys,
                 )
-        current = self.config_entry.options
+        shown = user_input or current
         return self.async_show_form(
             step_id="rte",
             data_schema=self.add_suggested_values_to_schema(
                 RTE_SCHEMA,
-                user_input or {key: current[key] for key in keys if current.get(key)},
+                {CONF_RTE_CLIENT_ID: shown[CONF_RTE_CLIENT_ID]}
+                if shown.get(CONF_RTE_CLIENT_ID)
+                else {},
             ),
             errors=errors,
         )
