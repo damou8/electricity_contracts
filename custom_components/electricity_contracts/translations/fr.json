@@ -515,6 +515,9 @@
     },
     "unknown_contracts": {
       "message": "Contrats inconnus : {names}."
+    },
+    "recompute_failed": {
+      "message": "Les statistiques n'ont pas été réécrites : {error}"
     }
   },
   "issues": {

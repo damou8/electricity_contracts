@@ -7,7 +7,13 @@ from types import MappingProxyType
 from typing import Any
 
 import probatio as vol
-from homeassistant.config_entries import ConfigEntry, ConfigEntryState, ConfigSubentry
+from homeassistant.config_entries import (
+    SIGNAL_CONFIG_ENTRY_CHANGED,
+    ConfigEntry,
+    ConfigEntryChange,
+    ConfigEntryState,
+    ConfigSubentry,
+)
 from homeassistant.const import ATTR_CONFIG_ENTRY_ID, Platform
 from homeassistant.core import (
     HomeAssistant,
@@ -20,6 +26,7 @@ from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.service import async_register_admin_service
 from homeassistant.helpers.typing import ConfigType
 
@@ -147,6 +154,20 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     )
     async_register_commands(hass)
     await async_setup_frontend(hass)
+
+    @callback
+    def _async_entry_changed(change: ConfigEntryChange, entry: ConfigEntry) -> None:
+        # Once the entry is unloaded: disabling an entry that waits to retry
+        # its setup doesn't call async_unload_entry.
+        if (
+            change is ConfigEntryChange.UPDATED
+            and entry.domain == DOMAIN
+            and entry.disabled_by
+            and entry.state is ConfigEntryState.NOT_LOADED
+        ):
+            _async_remove_panel_if_unused(hass, entry)
+
+    async_dispatcher_connect(hass, SIGNAL_CONFIG_ENTRY_CHANGED, _async_entry_changed)
     return True
 
 
@@ -162,6 +183,7 @@ async def async_setup_entry(
     # added meanwhile reloads the entry once its setup is done.
     entry.async_on_unload(entry.add_update_listener(_async_reload))
     coordinator = ElectricityContractsCoordinator(hass, entry)
+    entry.async_on_unload(coordinator.stop)
     await coordinator.async_config_entry_first_refresh()
     entry.runtime_data = coordinator
     # A coordinator only refreshes on schedule while something listens to it.
@@ -173,15 +195,13 @@ async def async_setup_entry(
 async def async_unload_entry(
     hass: HomeAssistant, entry: ElectricityContractsConfigEntry
 ) -> bool:
-    """Unload a config entry, and the Contracts page with the last enabled one.
+    """Unload a config entry.
 
-    A reload keeps the page: every change of contract reloads the entry.
+    A reload keeps the Contracts page: every change of contract reloads the
+    entry. Disabling the last enabled entry removes the page, once the entry is
+    unloaded.
     """
-    if not await hass.config_entries.async_unload_platforms(entry, PLATFORMS):
-        return False
-    if entry.disabled_by:
-        _async_remove_panel_if_unused(hass, entry)
-    return True
+    return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
 
 
 async def async_migrate_entry(

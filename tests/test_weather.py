@@ -27,6 +27,7 @@ from custom_components.electricity_contracts.const import (
 )
 from custom_components.electricity_contracts.data import Heating
 from custom_components.electricity_contracts.weather import (
+    WeatherWriter,
     outdoor_fill,
     outdoor_source,
     outdoor_statistic,
@@ -400,3 +401,24 @@ async def test_the_panel_knows_the_source(
     [entry] = await result(hass_ws_client, hass, type=f"{DOMAIN}/entries")
     assert entry["outdoor"] == "open_meteo"
     assert entry["heating"] is not None
+
+
+@pytest.mark.usefixtures("statistic")
+async def test_unloaded_entry_writes_no_temperature(
+    hass: HomeAssistant, sources: Sources
+) -> None:
+    entry = weather_entry()
+    entry.add_to_hass(hass)
+    writer = WeatherWriter(hass, entry, sources.weather)
+    answer = sources.weather.async_hourly_temperatures.side_effect
+
+    async def unload_meanwhile(*args: Any) -> Any:
+        writer.stop()
+        return await answer(*args)
+
+    sources.weather.async_hourly_temperatures.side_effect = unload_meanwhile
+    await writer.async_update(date(2026, 3, 1), NOW)
+    assert not await hours(hass)
+    # Stopped, it doesn't ask again.
+    await writer.async_update(date(2026, 3, 1), NOW)
+    assert len(asked(sources)) == 1

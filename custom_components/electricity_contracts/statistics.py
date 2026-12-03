@@ -59,7 +59,6 @@ from .costing import (
 )
 from .data import (
     Contract,
-    contracts,
     format_time_range,
     price_periods,
     source_object,
@@ -289,6 +288,7 @@ class StatisticsWriter:
         self._store = statistics_store(hass, entry.entry_id)
         self._state = _State()
         self._recompute_all = False
+        self._stopped = False
         language = hass.config.language.split("-")[0]
         self._names = _NAMES.get(language, _NAMES["en"])
         self._tranche_names = _TRANCHE_NAMES.get(language, _TRANCHE_NAMES["en"])
@@ -317,19 +317,33 @@ class StatisticsWriter:
             energy=f"{self.prefix}_actual_energy",
         )
 
+    def stop(self) -> None:
+        """Write nothing more: the entry is unloaded."""
+        self._stopped = True
+
     def request_recompute(self) -> None:
         """Clear and write every statistic again at the next update."""
         self._recompute_all = True
 
     async def async_update(
         self,
+        entry_contracts: list[Contract],
         official_prices: Mapping[tuple[ContractKind, int], list[PricePeriod]],
         calendar: DayCalendar,
     ) -> CostingStatus:
-        """Cost the hours not costed yet; rewrite what is out of date first."""
+        """Cost the hours not costed yet; rewrite what is out of date first.
+
+        `official_prices` holds the prices of the official `entry_contracts`.
+        """
         # Without a meter there is nothing to cost.
-        inputs, series = self._wanted(official_prices) if self.source_id else ({}, {})
+        inputs, series = (
+            self._wanted(entry_contracts, official_prices)
+            if self.source_id
+            else ({}, {})
+        )
         await self._async_clear_outdated(series)
+        if self._stopped:
+            return CostingStatus()
         if not series:
             self._state.source_object = self.prefix
             await self._store.async_save(self._state.to_store())
@@ -345,7 +359,7 @@ class StatisticsWriter:
         source_rows, last_row = await self._async_source_rows(fetch_from)
 
         contract_inputs = await self._async_with_hourly_prices(
-            [inputs[key] for key in inputs], source_rows
+            entry_contracts, [inputs[key] for key in inputs], source_rows
         )
         costed, actual = await self.hass.async_add_executor_job(
             partial(
@@ -356,6 +370,8 @@ class StatisticsWriter:
                 ACTUAL in series,
             )
         )
+        if self._stopped:
+            return CostingStatus()
 
         status: dict[str, SeriesStatus] = {}
         for key, item in series.items():
@@ -396,12 +412,15 @@ class StatisticsWriter:
         )
 
     async def _async_with_hourly_prices(
-        self, inputs: list[ContractInput], rows: list[tuple[datetime, float]]
+        self,
+        entry_contracts: list[Contract],
+        inputs: list[ContractInput],
+        rows: list[tuple[datetime, float]],
     ) -> list[ContractInput]:
         """Give the contracts priced by a sensor the price of the hours to cost."""
         entities = {
             contract.uid: contract.entity.entity_id
-            for contract in contracts(self.entry)
+            for contract in entry_contracts
             if contract.entity is not None
         }
         if not entities or not rows:
@@ -418,9 +437,10 @@ class StatisticsWriter:
         ]
 
     def _wanted(
-        self, official_prices: Mapping[tuple[ContractKind, int], list[PricePeriod]]
+        self,
+        entry_contracts: list[Contract],
+        official_prices: Mapping[tuple[ContractKind, int], list[PricePeriod]],
     ) -> tuple[dict[str, ContractInput], dict[str, _Series]]:
-        entry_contracts = contracts(self.entry)
         inputs: dict[str, ContractInput] = {}
         series: dict[str, _Series] = {}
         fingerprints: dict[str, str] = {}
@@ -630,7 +650,8 @@ class StatisticsWriter:
         return abs(current - state.source_sum) > 1e-6 * max(1.0, abs(state.source_sum))
 
     async def _async_clear(self, ids: list[str]) -> None:
-        await async_clear_statistics(self.hass, ids)
+        if not self._stopped:
+            await async_clear_statistics(self.hass, ids)
 
     async def _async_resume_point(
         self, series: _Series
