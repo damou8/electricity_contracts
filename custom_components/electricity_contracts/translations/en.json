@@ -101,7 +101,7 @@
       },
       "rte": {
         "title": "Tempo backup: RTE's official API",
-        "description": "Optional. If RTE's public calendar stops answering, the official API takes over. Create a free application for the “Tempo Like Supply Contract” API on data.rte-france.com, then enter its credentials. Clear both fields to stop using it.",
+        "description": "Optional. If RTE's public calendar stops answering, the official API takes over. Create a free application for the “Tempo Like Supply Contract” API on data.rte-france.com, then enter its credentials. The saved secret isn't shown. Leave the field empty to keep it. Clear the client ID to stop using the API.",
         "data": {
           "rte_client_id": "Client ID",
           "rte_client_secret": "Client secret"
@@ -112,7 +112,7 @@
       "statistic_not_found": "This sensor keeps no statistics: it needs the measurement state class.",
       "statistic_not_temperature": "This sensor doesn't measure a temperature (°C, °F…).",
       "statistic_no_mean": "This sensor has no hourly mean: it needs the measurement state class.",
-      "incomplete_credentials": "Enter both the client ID and the secret, or neither.",
+      "incomplete_credentials": "Enter the client ID and the secret.",
       "invalid_auth": "RTE refused these credentials.",
       "cannot_connect": "Could not reach RTE. Try again later.",
       "heating_is_source": "Heating statistics: one of them is the consumption source itself. Choose the statistics of the heating alone.",
@@ -520,7 +520,7 @@
     },
     "rte_credentials_refused": {
       "title": "RTE refuses the credentials",
-      "description": "RTE's official API refused the client ID and secret set in the options of {title}. Check the application on data.rte-france.com and enter its credentials again, or clear both fields to use the public calendar only."
+      "description": "RTE's official API refused the client ID and secret set in the options of {title}. Check the application on data.rte-france.com and enter its credentials again, or clear the client ID to use the public calendar only."
     },
     "missing_price": {
       "title": "{contract} has no price for {day}",
