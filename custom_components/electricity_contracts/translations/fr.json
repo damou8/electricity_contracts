@@ -29,11 +29,12 @@
       "statistic_no_data": "Cette statistique n'a encore aucune donnée.",
       "statistic_daily": "Cette statistique n'a que des valeurs quotidiennes : elles ne peuvent pas être réparties entre heures creuses et heures pleines. Activez la courbe de charge (consommation horaire) dans votre espace Enedis et dans l'App Linky.",
       "statistic_ours": "L'intégration écrit elle-même cette statistique. Choisissez celle du compteur.",
-      "statistic_is_heating": "Cette statistique est déjà une statistique du chauffage ou de l'eau chaude de cette source. Choisissez celle du compteur."
+      "statistic_is_heating": "Cette source utilise déjà cette statistique pour son chauffage ou son eau chaude. Choisissez celle du compteur."
     },
     "abort": {
       "already_configured": "Cette statistique est déjà configurée.",
-      "no_meter_configured": "Une source sans compteur existe déjà."
+      "no_meter_configured": "Une source sans compteur existe déjà.",
+      "reconfigure_successful": "La source est modifiée."
     }
   },
   "options": {

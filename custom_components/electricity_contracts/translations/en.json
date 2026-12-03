@@ -29,11 +29,12 @@
       "statistic_no_data": "This statistic has no data yet.",
       "statistic_daily": "This statistic only has daily values: they can't be split between off-peak and peak hours. Enable the load curve (hourly consumption) in your Enedis account and in the Linky app.",
       "statistic_ours": "The integration writes this statistic itself. Choose the meter's statistic.",
-      "statistic_is_heating": "This statistic is already a heating or hot water statistic of this source. Choose the meter's statistic."
+      "statistic_is_heating": "This source already uses this statistic for its heating or hot water. Choose the meter's statistic."
     },
     "abort": {
       "already_configured": "This statistic is already configured.",
-      "no_meter_configured": "A source without a meter already exists."
+      "no_meter_configured": "A source without a meter already exists.",
+      "reconfigure_successful": "The source is changed."
     }
   },
   "options": {
