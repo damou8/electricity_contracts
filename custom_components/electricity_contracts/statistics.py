@@ -575,7 +575,10 @@ class StatisticsWriter:
             )
         ):
             if state.series:
-                _LOGGER.info("Writing every statistic of %s again", self.entry.title)
+                # By its ID: the title holds the meter number.
+                _LOGGER.info(
+                    "Writing every statistic of entry %s again", self.entry.entry_id
+                )
             to_clear.extend(state.all_ids())
             state.series = {}
             state.source_start = state.source_sum = state.first_hour = None
