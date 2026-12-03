@@ -14,7 +14,7 @@ from homeassistant.components.recorder.statistics import (
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import ATTR_CONFIG_ENTRY_ID
 from homeassistant.core import CoreState, HomeAssistant
-from homeassistant.exceptions import ServiceValidationError
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.recorder import get_instance
 from pytest_homeassistant_custom_component.common import MockConfigEntry
@@ -360,7 +360,8 @@ async def test_no_clearing_while_home_assistant_starts(hass: HomeAssistant) -> N
     entry = await setup_entry(hass, make_entry([TEMPO_CONTRACT]))
     coordinator = entry.runtime_data
     hass.set_state(CoreState.starting)
-    await coordinator.async_recompute()
+    with pytest.raises(HomeAssistantError):
+        await coordinator.async_recompute()
     assert not coordinator.last_update_success
     assert coordinator.last_exception is not None
     assert coordinator.last_exception.translation_key == "recorder_starting"

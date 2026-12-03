@@ -384,6 +384,29 @@ async def test_refused_credentials(
     )
 
 
+async def test_refused_credentials_leave_with_tempo(
+    hass: HomeAssistant, sources: Sources, freezer: FrozenDateTimeFactory
+) -> None:
+    entry = await setup_entry(
+        hass,
+        make_entry(
+            [TEMPO_CONTRACT],
+            options={CONF_RTE_CLIENT_ID: "my-id", CONF_RTE_CLIENT_SECRET: "old"},
+        ),
+    )
+    sources.fail_public()
+    sources.official.async_calendar.side_effect = TempoAuthError("refused")
+    freezer.tick(timedelta(days=1))
+    await coordinator(entry).async_refresh()
+    assert issue(hass, "rte_credentials_refused", entry) is not None
+    # Without a Tempo contract, RTE is no longer asked.
+    [tempo] = entry.subentries
+    hass.config_entries.async_remove_subentry(entry, tempo)
+    await hass.async_block_till_done()
+    assert entry.state is ConfigEntryState.LOADED
+    assert issue(hass, "rte_credentials_refused", entry) is None
+
+
 async def test_statistic_without_rows(hass: HomeAssistant, sources: Sources) -> None:
     await add_statistic(hass, "linky:empty", hours=0)
     entry = await setup_entry(

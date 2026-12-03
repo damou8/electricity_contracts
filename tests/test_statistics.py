@@ -1,6 +1,7 @@
 """Tests of the cost statistics."""
 
 from datetime import UTC, date, datetime, timedelta
+from types import MappingProxyType
 from typing import Any
 from unittest.mock import patch
 
@@ -24,10 +25,14 @@ from homeassistant.components.recorder.statistics import (
     get_metadata,
     statistics_during_period,
 )
-from homeassistant.config_entries import ConfigEntryState
+from homeassistant.config_entries import ConfigEntryState, ConfigSubentry
 from homeassistant.const import ATTR_CONFIG_ENTRY_ID
 from homeassistant.core import Context, HomeAssistant
-from homeassistant.exceptions import ServiceValidationError, Unauthorized
+from homeassistant.exceptions import (
+    HomeAssistantError,
+    ServiceValidationError,
+    Unauthorized,
+)
 from homeassistant.helpers.recorder import get_instance
 from homeassistant.helpers.update_coordinator import UpdateFailed
 from pytest_homeassistant_custom_component.common import (
@@ -49,8 +54,10 @@ from custom_components.electricity_contracts.const import (
 from custom_components.electricity_contracts.coordinator import (
     ElectricityContractsCoordinator,
 )
+from custom_components.electricity_contracts.data import contracts
 from custom_components.electricity_contracts.statistics import (
     _TRANCHE_NAMES,
+    CostingStatus,
     StatisticsWriter,
 )
 
@@ -519,6 +526,25 @@ async def test_recompute_action_errors(hass: HomeAssistant) -> None:
     assert not_loaded.value.translation_key == "entry_not_loaded"
 
 
+async def test_recompute_action_says_when_it_fails(hass: HomeAssistant) -> None:
+    entry = await setup_entry(hass, make_entry([BASE_CONTRACT]))
+    coordinator: ElectricityContractsCoordinator = entry.runtime_data
+    with (
+        patch.object(
+            coordinator, "_async_update_data", side_effect=UpdateFailed("down")
+        ),
+        pytest.raises(HomeAssistantError) as failed,
+    ):
+        await hass.services.async_call(
+            DOMAIN,
+            SERVICE_RECOMPUTE,
+            {ATTR_CONFIG_ENTRY_ID: entry.entry_id},
+            blocking=True,
+        )
+    assert failed.value.translation_key == "recompute_failed"
+    assert failed.value.translation_placeholders == {"error": "down"}
+
+
 async def test_new_source_rewrites_everything(hass: HomeAssistant) -> None:
     await add_statistic(hass, OTHER_STATISTIC_ID, hours=24)
     entry = await setup_entry(hass, make_entry([BASE_CONTRACT]))
@@ -570,7 +596,9 @@ async def test_deleted_source_writes_nothing(hass: HomeAssistant) -> None:
     writer.source_id = "linky:deleted"
     await writer.async_load()
     status = await writer.async_update(
-        {(ContractKind.BASE, 6): BASE_PERIODS}, {date(2026, 3, 1): TempoColor.BLUE}
+        contracts(entry),
+        {(ContractKind.BASE, 6): BASE_PERIODS},
+        {date(2026, 3, 1): TempoColor.BLUE},
     )
     assert status.contracts["base0001"].last_hour is None
     assert status.last_source_hour is None
@@ -579,3 +607,58 @@ async def test_deleted_source_writes_nothing(hass: HomeAssistant) -> None:
 def test_tranche_names_cover_every_tranche() -> None:
     for names in _TRANCHE_NAMES.values():
         assert set(names) == set(Tranche)
+
+
+async def test_contract_added_during_an_update(hass: HomeAssistant) -> None:
+    entry = make_entry([BASE_CONTRACT])
+    entry.add_to_hass(hass)
+    fetched_for = contracts(entry)
+    # Added while the prices of the others were downloaded: the reload costs it.
+    hass.config_entries.async_add_subentry(
+        entry,
+        ConfigSubentry(
+            data=MappingProxyType(dict(TEMPO_CONTRACT["data"])),
+            subentry_type=TEMPO_CONTRACT["subentry_type"],
+            title=TEMPO_CONTRACT["title"],
+            unique_id=TEMPO_CONTRACT["unique_id"],
+        ),
+    )
+    writer = StatisticsWriter(hass, entry)
+    await writer.async_load()
+    status = await writer.async_update(
+        fetched_for,
+        {(ContractKind.BASE, 6): BASE_PERIODS},
+        {date(2026, 3, 1): TempoColor.BLUE},
+    )
+    assert list(status.contracts) == ["base0001"]
+
+
+async def test_unloaded_entry_writes_nothing(
+    hass: HomeAssistant, hass_storage: dict[str, Any]
+) -> None:
+    entry = make_entry([BASE_CONTRACT])
+    entry.add_to_hass(hass)
+    writer = StatisticsWriter(hass, entry)
+    await writer.async_load()
+    prices = {(ContractKind.BASE, 6): BASE_PERIODS}
+    calendar = {date(2026, 3, 1): TempoColor.BLUE}
+    writer.stop()
+    assert await writer.async_update(contracts(entry), prices, calendar) == (
+        CostingStatus()
+    )
+
+    # Unloaded while the hours are costed.
+    writer = StatisticsWriter(hass, entry)
+    await writer.async_load()
+    read_rows = writer._async_source_rows
+
+    async def unload_meanwhile(*args: Any) -> Any:
+        writer.stop()
+        return await read_rows(*args)
+
+    with patch.object(writer, "_async_source_rows", side_effect=unload_meanwhile):
+        assert await writer.async_update(contracts(entry), prices, calendar) == (
+            CostingStatus()
+        )
+    assert not await rows(hass, f"{BASE}_cost")
+    assert f"{DOMAIN}.{entry.entry_id}.statistics" not in hass_storage

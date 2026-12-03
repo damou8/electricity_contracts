@@ -121,6 +121,11 @@ class WeatherWriter:
         self.statistic_id = weather_statistic_id(entry)
         self._store = weather_store(hass, entry.entry_id)
         self._written: dict[str, Any] = {}
+        self._stopped = False
+
+    def stop(self) -> None:
+        """Write nothing more: the entry is unloaded."""
+        self._stopped = True
 
     @property
     def enabled(self) -> bool:
@@ -160,6 +165,8 @@ class WeatherWriter:
             await async_statistic_first_day(self.hass, sensor) if sensor else None
         )
         until = sensor_first.isoformat() if sensor_first else None
+        if self._stopped:
+            return
         if (
             not self.enabled
             or self._written.get("coordinates") != coordinates
@@ -201,6 +208,8 @@ class WeatherWriter:
             temperatures = await self.client.async_hourly_temperatures(
                 coordinates[0], coordinates[1], start, end.date()
             )
+            if self._stopped:
+                return
             rows = [
                 StatisticData(start=moment, mean=value, min=value, max=value)
                 for moment, value in sorted(temperatures.items())

@@ -34,6 +34,7 @@ from homeassistant.components.recorder.statistics import (
 )
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.recorder import get_instance
@@ -305,6 +306,18 @@ class ElectricityContractsCoordinator(DataUpdateCoordinator[ElectricityContracts
         self.last_errors: dict[str, str] = {}
         self.costing = StatisticsWriter(hass, config_entry)
         self.weather = WeatherWriter(hass, config_entry, OpenMeteoClient(session))
+        self._stopped = False
+
+    @callback
+    def stop(self) -> None:
+        """Write nothing more: the entry is unloaded.
+
+        An update still running would otherwise write statistics and files
+        after a removal deleted them.
+        """
+        self._stopped = True
+        self.costing.stop()
+        self.weather.stop()
 
     async def _async_setup(self) -> None:
         """Load the cache and what was written."""
@@ -395,7 +408,7 @@ class ElectricityContractsCoordinator(DataUpdateCoordinator[ElectricityContracts
                 self._first_day - timedelta(days=1), now
             )
         changed |= await self._async_refresh_weather(now)
-        if changed:
+        if changed and not self._stopped:
             await self._store.async_save(self._cache.to_store())
         self._update_issues(
             now,
@@ -438,8 +451,10 @@ class ElectricityContractsCoordinator(DataUpdateCoordinator[ElectricityContracts
         # again.
         await self._async_wait_for_recorder()
         try:
+            # The contracts the prices were fetched for: one added meanwhile
+            # waits for the reload.
             costing = await self.costing.async_update(
-                sources.official_prices, sources.calendar
+                entry_contracts, sources.official_prices, sources.calendar
             )
         except RecorderNotStartedError as err:
             raise UpdateFailed(
@@ -450,7 +465,7 @@ class ElectricityContractsCoordinator(DataUpdateCoordinator[ElectricityContracts
                 translation_domain=DOMAIN, translation_key="recorder_busy"
             ) from err
         await self._async_wait_for_recorder()
-        self._update_price_issues(costing, contracts(self.config_entry))
+        self._update_price_issues(costing, entry_contracts)
         return ElectricityContractsData(
             sources=sources,
             costing=costing,
@@ -509,9 +524,15 @@ class ElectricityContractsCoordinator(DataUpdateCoordinator[ElectricityContracts
             )
 
     async def async_recompute(self) -> None:
-        """Clear and write every statistic again."""
+        """Clear and write every statistic again; raise if that fails."""
         self.costing.request_recompute()
         await self.async_refresh()
+        if not self.last_update_success:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="recompute_failed",
+                translation_placeholders={"error": str(self.last_exception)},
+            ) from self.last_exception
 
     async def _async_refresh_prices(
         self, needed: list[PricesKey], now: datetime
@@ -725,6 +746,13 @@ class ElectricityContractsCoordinator(DataUpdateCoordinator[ElectricityContracts
                 )
             else:
                 ir.async_delete_issue(self.hass, DOMAIN, issue_id)
+        if not needs_tempo:
+            # RTE is no longer asked: refused credentials don't matter any more.
+            ir.async_delete_issue(
+                self.hass,
+                DOMAIN,
+                f"rte_credentials_refused_{self.config_entry.entry_id}",
+            )
 
     def diagnostics(self) -> dict[str, Any]:
         """Summarise the sources without personal data."""

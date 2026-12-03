@@ -503,6 +503,9 @@
     },
     "unknown_contracts": {
       "message": "Unknown contracts: {names}."
+    },
+    "recompute_failed": {
+      "message": "The statistics were not written again: {error}"
     }
   },
   "issues": {

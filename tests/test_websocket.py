@@ -8,7 +8,7 @@ from elec_tariffs import ContractKind, PricePeriod, TempoColor, Tranche
 from homeassistant.components import frontend
 from homeassistant.components.recorder.models import StatisticData, StatisticMeanType
 from homeassistant.components.recorder.statistics import async_add_external_statistics
-from homeassistant.config_entries import ConfigEntryDisabler
+from homeassistant.config_entries import ConfigEntryDisabler, ConfigEntryState
 from homeassistant.core import HomeAssistant
 from pytest_homeassistant_custom_component.components.recorder.common import (
     async_wait_recording_done,
@@ -852,3 +852,20 @@ async def test_linky_days_have_energy_without_cost(
     ]
     # The hours alone make the other cards.
     assert [day["date"] for day in insights["days"]] == ["2026-03-02", "2026-03-03"]
+
+
+@pytest.mark.usefixtures("statistic")
+async def test_panel_leaves_with_a_disabled_retrying_entry(
+    hass: HomeAssistant, sources: Sources
+) -> None:
+    sources.fail_prices()
+    sources.fail_public()
+    entry = make_entry([TEMPO_CONTRACT])
+    entry.add_to_hass(hass)
+    await hass.config_entries.async_setup(entry.entry_id)
+    assert entry.state is ConfigEntryState.SETUP_RETRY
+    assert frontend.async_panel_exists(hass, PANEL_URL_PATH)
+    await hass.config_entries.async_set_disabled_by(
+        entry.entry_id, ConfigEntryDisabler.USER
+    )
+    assert not frontend.async_panel_exists(hass, PANEL_URL_PATH)
