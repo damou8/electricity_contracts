@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
 from typing import Any, Literal
 
+import probatio as vol
 from elec_tariffs import Tranche
 from homeassistant.components.recorder.statistics import (
     statistic_during_period,
@@ -13,6 +14,7 @@ from homeassistant.components.recorder.statistics import (
 )
 from homeassistant.const import UnitOfEnergy
 from homeassistant.core import CoreState, HomeAssistant
+from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.recorder import get_instance
 from homeassistant.util import dt as dt_util
 
@@ -104,6 +106,10 @@ class Comparison:
 def covers(actual: ActualTotals | None, energy: float) -> bool:
     """Tell whether a contract was in force at every hour that consumed `energy`."""
     return actual is not None and abs(actual.energy - energy) <= _ENERGY_TOLERANCE
+
+
+DAY = vol.All(cv.date, vol.Range(min=date(2000, 1, 1), max=date(2099, 12, 31)))
+"""A day asked for: far from the limits of dates, where a day after overflows."""
 
 
 def day_start(day: date) -> datetime:

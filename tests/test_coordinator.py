@@ -260,6 +260,28 @@ def issue(
     return ir.async_get(hass).async_get_issue(DOMAIN, f"{name}_{entry.entry_id}")
 
 
+async def test_repair_shows_the_error_as_plain_text(
+    hass: HomeAssistant, sources: Sources, freezer: FrozenDateTimeFactory
+) -> None:
+    entry = await setup_entry(hass)
+    sources.trv.async_price_periods.side_effect = TrvError(
+        "![logo](https://example.com/a.png)\n" + "x" * 300
+    )
+    # Fetched again after a day, failing for two more.
+    freezer.tick(timedelta(hours=24))
+    await coordinator(entry).async_refresh()
+    freezer.tick(timedelta(hours=48))
+    await coordinator(entry).async_refresh()
+    found = issue(hass, "prices_unavailable", entry)
+    assert found is not None
+    assert found.translation_placeholders is not None
+    error = found.translation_placeholders["error"]
+    # One line of 200 characters at most, whose Markdown shows as text.
+    assert error.startswith(r"\!\[logo\]\(https://example.com/a.png\) xxx")
+    assert error.endswith("x…")
+    assert len(error.replace("\\", "")) == 200
+
+
 async def test_prices_down_for_two_days(
     hass: HomeAssistant, sources: Sources, freezer: FrozenDateTimeFactory
 ) -> None:
