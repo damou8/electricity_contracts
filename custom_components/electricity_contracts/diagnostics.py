@@ -6,11 +6,31 @@ from homeassistant.components.diagnostics import REDACTED, async_redact_data
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
 
-from .const import CONF_RTE_CLIENT_ID, CONF_RTE_CLIENT_SECRET, CONF_STATISTIC_ID
+from .const import (
+    CONF_HEATING_STATISTICS,
+    CONF_INDOOR_TEMPERATURES,
+    CONF_PRICE_ENTITY,
+    CONF_RTE_CLIENT_ID,
+    CONF_RTE_CLIENT_SECRET,
+    CONF_STATISTIC_ID,
+    CONF_TEMPERATURE,
+    CONF_WATER_STATISTIC,
+)
 from .coordinator import ElectricityContractsConfigEntry
 
 # The statistic ID and the entry title usually contain the meter's PRM number.
-TO_REDACT = {CONF_STATISTIC_ID, CONF_RTE_CLIENT_ID, CONF_RTE_CLIENT_SECRET}
+# The other statistics and sensors are named after the rooms and devices of
+# the home.
+TO_REDACT = {
+    CONF_STATISTIC_ID,
+    CONF_RTE_CLIENT_ID,
+    CONF_RTE_CLIENT_SECRET,
+    CONF_TEMPERATURE,
+    CONF_HEATING_STATISTICS,
+    CONF_WATER_STATISTIC,
+    CONF_INDOOR_TEMPERATURES,
+    CONF_PRICE_ENTITY,
+}
 
 
 async def async_get_config_entry_diagnostics(
@@ -27,7 +47,7 @@ async def async_get_config_entry_diagnostics(
                 {
                     "subentry_type": subentry.subentry_type,
                     "title": subentry.title,
-                    "data": dict(subentry.data),
+                    "data": async_redact_data(subentry.data, TO_REDACT),
                 }
                 for subentry in entry.subentries.values()
             ],

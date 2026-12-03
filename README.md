@@ -78,7 +78,7 @@ Les comparaisons, leurs capteurs et les capteurs de la source (coût réel du de
 
 ## Confidentialité
 
-La consommation ne quitte jamais Home Assistant : l'intégration ne télécharge que des tarifs et des couleurs Tempo publics, et la météo d'Open-Meteo si vous l'activez (elle reçoit alors la position de la maison, arrondie à environ 10 km). Les diagnostics masquent le numéro du compteur et les identifiants RTE.
+La consommation ne quitte jamais Home Assistant : l'intégration ne télécharge que des tarifs et des couleurs Tempo publics, et la météo d'Open-Meteo si vous l'activez (elle reçoit alors la position de la maison, arrondie à environ 10 km). Les diagnostics masquent le numéro du compteur, les identifiants RTE et les noms de vos capteurs et statistiques.
 
 ## Licence
 
@@ -153,6 +153,6 @@ The comparisons, their sensors and the source's sensors (actual cost of the last
 
 ### Privacy
 
-The consumption never leaves Home Assistant: the integration only downloads public prices and Tempo colors, and Open-Meteo weather if you turn it on (Open-Meteo then gets the home's location, rounded to about 10 km). Diagnostics hide the meter number and the RTE credentials.
+The consumption never leaves Home Assistant: the integration only downloads public prices and Tempo colors, and Open-Meteo weather if you turn it on (Open-Meteo then gets the home's location, rounded to about 10 km). Diagnostics hide the meter number, the RTE credentials and the names of your sensors and statistics.
 
 License: [MIT](LICENSE)
