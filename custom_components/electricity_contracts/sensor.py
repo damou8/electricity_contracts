@@ -13,7 +13,7 @@ from homeassistant.const import UnitOfEnergy
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
-from homeassistant.helpers.event import async_track_time_change
+from homeassistant.helpers.event import async_track_utc_time_change
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from homeassistant.util import dt as dt_util
 
@@ -66,7 +66,9 @@ class ContractNowSensor(
         """Follow the half hours."""
         await super().async_added_to_hass()
         self.async_on_remove(
-            async_track_time_change(
+            # French time is a whole number of hours from UTC, unlike some
+            # time zones the server may use.
+            async_track_utc_time_change(
                 self.hass, self._async_half_hour, minute=(0, 30), second=0
             )
         )

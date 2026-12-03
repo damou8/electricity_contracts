@@ -2,7 +2,7 @@
 
 from collections.abc import Mapping
 from dataclasses import replace
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from functools import partial
 from typing import Any
 
@@ -158,6 +158,16 @@ def _timeline(
     ]
 
 
+def _a_year_before(moment: datetime) -> datetime:
+    """Return the same French time a year before; 29 February goes to 1 March."""
+    local = moment.astimezone(FRANCE_TIME_ZONE)
+    try:
+        before = local.replace(year=local.year - 1)
+    except ValueError:
+        before = local.replace(year=local.year - 1, month=3, day=1)
+    return before.astimezone(UTC)
+
+
 async def _async_season(
     hass: HomeAssistant,
     *,
@@ -217,10 +227,7 @@ async def _async_season(
                 hass, previous_start, previous_end, [*totals, energy_id]
             )
             to_date = read_changes(
-                hass,
-                previous_start,
-                previous_start + (spent_end - season_start),
-                totals,
+                hass, previous_start, _a_year_before(spent_end), totals
             )
         # The source, not our statistics: it also has the days only known in total.
         # A day more on each side, to tell daily rows from hourly ones.
