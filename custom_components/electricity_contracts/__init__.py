@@ -20,9 +20,10 @@ from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers.service import async_register_admin_service
 from homeassistant.helpers.typing import ConfigType
 
-from .comparison import async_compare, comparison_response, day_start
+from .comparison import DAY, async_compare, comparison_response, day_start
 from .const import (
     CONF_CONTRACT,
     CONF_END,
@@ -71,8 +72,8 @@ RECOMPUTE_SCHEMA = vol.Schema({vol.Required(ATTR_CONFIG_ENTRY_ID): cv.string})
 COMPARE_SCHEMA = vol.Schema(
     {
         vol.Required(ATTR_CONFIG_ENTRY_ID): cv.string,
-        vol.Required(ATTR_START): cv.date,
-        vol.Required(ATTR_END): cv.date,
+        vol.Required(ATTR_START): DAY,
+        vol.Required(ATTR_END): DAY,
         vol.Optional(ATTR_CONTRACTS): vol.All(cv.ensure_list, [cv.string]),
     }
 )
@@ -133,8 +134,9 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         )
         return comparison_response(comparison)
 
-    hass.services.async_register(
-        DOMAIN, SERVICE_RECOMPUTE, async_recompute, schema=RECOMPUTE_SCHEMA
+    # Clearing and writing every statistic again is for administrators.
+    async_register_admin_service(
+        hass, DOMAIN, SERVICE_RECOMPUTE, async_recompute, schema=RECOMPUTE_SCHEMA
     )
     hass.services.async_register(
         DOMAIN,

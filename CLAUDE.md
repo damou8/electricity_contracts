@@ -36,4 +36,4 @@ To test against an unreleased library, `pip install -e ../../elec-tariffs --no-d
 
 ## Privacy
 
-The Linky statistic ID and the entry title contain the meter's PRM number. Never commit real statistics or diagnostics; tests use `linky:00000000000000`. Diagnostics redact the statistic ID, the title and the RTE credentials.
+The Linky statistic ID and the entry title contain the meter's PRM number. Never commit real statistics or diagnostics; tests use `linky:00000000000000`. Diagnostics redact the title, the RTE credentials and every entity or statistic ID.

@@ -14,6 +14,7 @@ from elec_tariffs import (
     cost_hour,
 )
 from freezegun.api import FrozenDateTimeFactory
+from homeassistant.auth.models import User
 from homeassistant.components.recorder.models import (
     StatisticData,
     StatisticMeanType,
@@ -25,8 +26,8 @@ from homeassistant.components.recorder.statistics import (
 )
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import ATTR_CONFIG_ENTRY_ID
-from homeassistant.core import HomeAssistant
-from homeassistant.exceptions import ServiceValidationError
+from homeassistant.core import Context, HomeAssistant
+from homeassistant.exceptions import ServiceValidationError, Unauthorized
 from homeassistant.helpers.recorder import get_instance
 from homeassistant.helpers.update_coordinator import UpdateFailed
 from pytest_homeassistant_custom_component.common import (
@@ -383,11 +384,21 @@ async def test_removed_contract_is_cleared(hass: HomeAssistant) -> None:
     assert await rows(hass, f"{TEMPO}_cost")
 
 
-async def test_rewritten_source_rewrites_everything(hass: HomeAssistant) -> None:
+async def test_rewritten_source_rewrites_everything(
+    hass: HomeAssistant, caplog: pytest.LogCaptureFixture
+) -> None:
     entry = await setup_entry(hass, make_entry([BASE_CONTRACT]))
     # The Linky app imported the history again, with other values.
     await add_statistic(hass, wh=1000.0)
     await refresh(hass, entry)
+    # The log names the entry, without the meter number of its title.
+    ours = [
+        record.getMessage()
+        for record in caplog.records
+        if record.name.startswith("custom_components.electricity_contracts")
+    ]
+    assert f"Writing every statistic of entry {entry.entry_id} again" in ours
+    assert not [message for message in ours if "00000000000000" in message]
     found = (await rows(hass, f"{BASE}_energy_base"))[f"{BASE}_energy_base"]
     assert len(found) == 48
     assert found[-1]["sum"] == pytest.approx(48.0)
@@ -474,6 +485,20 @@ async def test_recompute_action(hass: HomeAssistant) -> None:
     )
     await settle(hass)
     assert await last_sum(hass, f"{BASE}_cost") > 0
+
+
+async def test_recompute_action_is_for_administrators(
+    hass: HomeAssistant, hass_read_only_user: User
+) -> None:
+    entry = await setup_entry(hass, make_entry([BASE_CONTRACT]))
+    with pytest.raises(Unauthorized):
+        await hass.services.async_call(
+            DOMAIN,
+            SERVICE_RECOMPUTE,
+            {ATTR_CONFIG_ENTRY_ID: entry.entry_id},
+            blocking=True,
+            context=Context(user_id=hass_read_only_user.id),
+        )
 
 
 async def test_recompute_action_errors(hass: HomeAssistant) -> None:

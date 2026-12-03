@@ -28,7 +28,7 @@
 
 ## English
 
-- The consumption never leaves Home Assistant. Diagnostics hide the statistic ID, the entry title (both contain the meter number) and the RTE credentials.
+- The consumption never leaves Home Assistant. Diagnostics hide the statistic ID, the entry title (both contain the meter number), the RTE credentials and the other sensors and statistics (they are named after your rooms and devices).
 - Hours are split into two half hours with the same consumption. Spot prices, offers indexed on the regulated prices and special days of other offers aren't supported yet. The official RTE API client hasn't been tested against the live API yet. The Contracts page is in French or English, following your profile's language.
 - **Repairs**:
   - "Tempo colors can't be updated": add RTE credentials;
