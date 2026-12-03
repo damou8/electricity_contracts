@@ -4,6 +4,7 @@ from datetime import UTC, date, datetime
 from typing import Any
 from unittest.mock import patch
 
+import probatio as vol
 import pytest
 from elec_tariffs import ContractKind, PricePeriod, Tranche
 from homeassistant.components.recorder.statistics import (
@@ -21,7 +22,10 @@ from pytest_homeassistant_custom_component.components.recorder.common import (
     async_wait_recording_done,
 )
 
-from custom_components.electricity_contracts.comparison import async_wait_for_recorder
+from custom_components.electricity_contracts.comparison import (
+    DAY,
+    async_wait_for_recorder,
+)
 from custom_components.electricity_contracts.const import (
     DOMAIN,
     SERVICE_COMPARE,
@@ -217,6 +221,23 @@ async def test_compare_before_any_data(hass: HomeAssistant) -> None:
     assert response["start"] == "2026-03-01T00:00:00+01:00"
 
 
+@pytest.mark.usefixtures("statistic", "sources")
+async def test_compare_action_refuses_days_out_of_range(hass: HomeAssistant) -> None:
+    entry = await setup_entry(hass, make_entry([TEMPO_CONTRACT]))
+    with pytest.raises(vol.Invalid):
+        await hass.services.async_call(
+            DOMAIN,
+            SERVICE_COMPARE,
+            {
+                ATTR_CONFIG_ENTRY_ID: entry.entry_id,
+                "start": "2026-03-01",
+                "end": "9999-12-31",
+            },
+            blocking=True,
+            return_response=True,
+        )
+
+
 @pytest.mark.parametrize(
     ("data", "key"),
     [
@@ -380,3 +401,14 @@ async def test_setup_retries_while_the_recorder_is_busy(
     await async_wait_recording_done(hass)
     ids = await async_list_statistic_ids(hass)
     assert any(item["source"] == DOMAIN for item in ids) is written
+
+
+@pytest.mark.parametrize("day", ["2000-01-01", "2099-12-31"])
+def test_day_accepts_the_bounds(day: str) -> None:
+    assert DAY(day) == date.fromisoformat(day)
+
+
+@pytest.mark.parametrize("day", ["1999-12-31", "2100-01-01", "garbage"])
+def test_day_refuses_what_is_out_of_bounds(day: str) -> None:
+    with pytest.raises(vol.Invalid):
+        DAY(day)
