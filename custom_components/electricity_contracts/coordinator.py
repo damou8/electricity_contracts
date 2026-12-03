@@ -2,6 +2,7 @@
 
 import hashlib
 import logging
+import re
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
@@ -81,6 +82,22 @@ _HOUR = timedelta(hours=1)
 
 type ElectricityContractsConfigEntry = ConfigEntry[ElectricityContractsCoordinator]
 type PricesKey = tuple[ContractKind, int]
+
+
+_ERROR_LENGTH = 200
+_MARKDOWN = re.compile(r"([\\`*_{}\[\]()<>#+!|~])")
+
+
+def _plain(error: str) -> str:
+    """Return a server's error as one short line that Markdown leaves as is.
+
+    Repairs render their text as Markdown: a link or an image in an error
+    would show.
+    """
+    line = " ".join(error.split())
+    if len(line) > _ERROR_LENGTH:
+        line = line[: _ERROR_LENGTH - 1] + "…"
+    return _MARKDOWN.sub(r"\\\1", line)
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -703,7 +720,7 @@ class ElectricityContractsCoordinator(DataUpdateCoordinator[ElectricityContracts
                     translation_placeholders={
                         "title": self.config_entry.title,
                         "since": dt_util.as_local(since).strftime("%Y-%m-%d %H:%M"),
-                        "error": self.last_errors.get(source, ""),
+                        "error": _plain(self.last_errors.get(source, "")),
                     },
                 )
             else:

@@ -101,7 +101,7 @@
       },
       "rte": {
         "title": "Secours Tempo : API officielle de RTE",
-        "description": "Facultatif. Si le calendrier public de RTE ne répond plus, l'API officielle prend le relais. Créez une application gratuite pour l'API « Tempo Like Supply Contract » sur data.rte-france.com, puis saisissez ses identifiants. Videz les deux champs pour ne plus l'utiliser.",
+        "description": "Facultatif. Si le calendrier public de RTE ne répond plus, l'API officielle prend le relais. Créez une application gratuite pour l'API « Tempo Like Supply Contract » sur data.rte-france.com, puis saisissez ses identifiants. Le secret enregistré n'est pas affiché. Laissez le champ vide pour le garder. Videz l'ID client pour ne plus utiliser l'API.",
         "data": {
           "rte_client_id": "ID client",
           "rte_client_secret": "Secret client"
@@ -112,7 +112,7 @@
       "statistic_not_found": "Ce capteur ne garde pas de statistiques : il lui faut la classe d'état measurement.",
       "statistic_not_temperature": "Ce capteur ne mesure pas une température (°C, °F…).",
       "statistic_no_mean": "Ce capteur n'a pas de moyenne horaire : il lui faut la classe d'état measurement.",
-      "incomplete_credentials": "Saisissez l'ID client et le secret, ou aucun des deux.",
+      "incomplete_credentials": "Saisissez l'ID client et le secret.",
       "invalid_auth": "RTE a refusé ces identifiants.",
       "cannot_connect": "Impossible de joindre RTE. Réessayez plus tard.",
       "heating_is_source": "Statistiques du chauffage : l'une d'elles est la source de consommation elle-même. Choisissez les statistiques du chauffage seul.",
@@ -520,7 +520,7 @@
     },
     "rte_credentials_refused": {
       "title": "RTE refuse les identifiants",
-      "description": "L'API officielle de RTE refuse l'ID client et le secret saisis dans les options de {title}. Vérifiez l'application sur data.rte-france.com et saisissez à nouveau ses identifiants, ou videz les deux champs pour n'utiliser que le calendrier public."
+      "description": "L'API officielle de RTE refuse l'ID client et le secret saisis dans les options de {title}. Vérifiez l'application sur data.rte-france.com et saisissez à nouveau ses identifiants, ou videz l'ID client pour n'utiliser que le calendrier public."
     },
     "missing_price": {
       "title": "{contract} n'a pas de prix pour le {day}",

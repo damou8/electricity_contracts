@@ -29,6 +29,8 @@ Le détail des champs et des options est dans [Configuration](docs/configuration
 
 ## La page Contrats
 
+Tous les utilisateurs de Home Assistant ont cette page, administrateurs ou non. Elle leur montre votre consommation et vos coûts. Seul un administrateur peut changer les contrats et les options.
+
 Choisissez la période en haut de chaque onglet : mois, saison (septembre à août), année, 12 derniers mois ou dates.
 
 - **Suivi** : le contrat en cours et ses prix, le prix du kWh maintenant et sur 24 h, ce que demain devrait coûter, le budget de la saison (avec les jours Tempo rouges et blancs restants), puis le coût réel, la consommation et le prix moyen de la période, mois par mois avec la température extérieure, et la part du chauffage et de l'eau chaude quand leurs statistiques électriques sont renseignées.
@@ -78,7 +80,7 @@ Les comparaisons, leurs capteurs et les capteurs de la source (coût réel du de
 
 ## Confidentialité
 
-La consommation ne quitte jamais Home Assistant : l'intégration ne télécharge que des tarifs et des couleurs Tempo publics, et la météo d'Open-Meteo si vous l'activez (elle reçoit alors la position de la maison, arrondie à environ 10 km). Les diagnostics masquent le numéro du compteur et les identifiants RTE.
+La consommation ne quitte jamais Home Assistant : l'intégration ne télécharge que des tarifs et des couleurs Tempo publics, et la météo d'Open-Meteo si vous l'activez (elle reçoit alors la position de la maison, arrondie à environ 10 km). Les diagnostics masquent le numéro du compteur, les identifiants RTE et les noms de vos capteurs et statistiques.
 
 ## Licence
 
@@ -110,6 +112,8 @@ Then:
 Every field and option is described in [Configuration](docs/configuration.md#english).
 
 ### The Contracts page
+
+Every Home Assistant user has this page, administrator or not. It shows them your consumption and costs. Only an administrator can change the contracts and options.
 
 Pick the period at the top of each tab: month, season (September to August), year, last 12 months or dates.
 
@@ -153,6 +157,6 @@ The comparisons, their sensors and the source's sensors (actual cost of the last
 
 ### Privacy
 
-The consumption never leaves Home Assistant: the integration only downloads public prices and Tempo colors, and Open-Meteo weather if you turn it on (Open-Meteo then gets the home's location, rounded to about 10 km). Diagnostics hide the meter number and the RTE credentials.
+The consumption never leaves Home Assistant: the integration only downloads public prices and Tempo colors, and Open-Meteo weather if you turn it on (Open-Meteo then gets the home's location, rounded to about 10 km). Diagnostics hide the meter number, the RTE credentials and the names of your sensors and statistics.
 
 License: [MIT](LICENSE)
