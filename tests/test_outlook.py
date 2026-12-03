@@ -245,6 +245,17 @@ def test_split_like_the_color() -> None:
             datetime(2023, 3, 1, 12, tzinfo=FRANCE_TIME_ZONE),
             id="29_february",
         ),
+        pytest.param(
+            datetime(2029, 3, 1, 0, tzinfo=FRANCE_TIME_ZONE),
+            datetime(2028, 3, 1, 0, tzinfo=FRANCE_TIME_ZONE),
+            id="leap_year_before",
+        ),
+        # The day French time changes: still a whole hour, a year before.
+        pytest.param(
+            datetime(2027, 10, 31, 4, tzinfo=FRANCE_TIME_ZONE),
+            datetime(2026, 10, 31, 4, tzinfo=FRANCE_TIME_ZONE),
+            id="time_change",
+        ),
         # Summer time a year before too.
         pytest.param(
             datetime(2026, 7, 1, 8, tzinfo=FRANCE_TIME_ZONE),

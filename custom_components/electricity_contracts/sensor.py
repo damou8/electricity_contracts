@@ -66,8 +66,8 @@ class ContractNowSensor(
         """Follow the half hours."""
         await super().async_added_to_hass()
         self.async_on_remove(
-            # French time is a whole number of hours from UTC, unlike some
-            # time zones the server may use.
+            # French time is a whole number of hours from UTC: its half hours
+            # are UTC's, even on a server whose time zone is 45 minutes off.
             async_track_utc_time_change(
                 self.hass, self._async_half_hour, minute=(0, 30), second=0
             )
