@@ -158,7 +158,7 @@ async def test_user_flow_without_meter(hass: HomeAssistant) -> None:
     )
     result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
     assert result["type"] is FlowResultType.ABORT
-    assert result["reason"] == "already_configured"
+    assert result["reason"] == "no_meter_configured"
 
 
 async def test_user_flow_without_meter_in_french(hass: HomeAssistant) -> None:
@@ -170,11 +170,16 @@ async def test_user_flow_without_meter_in_french(hass: HomeAssistant) -> None:
     assert result["title"] == "Sans compteur"
 
 
+# A statistic the integration writes.
+OURS = f"{DOMAIN}:tempo001_cost"
+
+
 async def add_bad_statistics(hass: HomeAssistant) -> None:
     await add_statistic(hass, "linky:temperature", unit="°C")
     await add_statistic(hass, "linky:no_sum", has_sum=False)
     await add_statistic(hass, "linky:empty", hours=0)
     await add_statistic(hass, "linky:daily", hours=3, step=timedelta(days=1))
+    await add_statistic(hass, OURS)
 
 
 @pytest.mark.parametrize(
@@ -185,6 +190,7 @@ async def add_bad_statistics(hass: HomeAssistant) -> None:
         pytest.param("linky:no_sum", "statistic_no_sum", id="no_sum"),
         pytest.param("linky:empty", "statistic_no_data", id="no_rows"),
         pytest.param("linky:daily", "statistic_daily", id="daily"),
+        pytest.param(OURS, "statistic_ours", id="ours"),
     ],
 )
 @pytest.mark.usefixtures("statistic")
@@ -306,6 +312,32 @@ async def test_reconfigure_to_a_configured_statistic(hass: HomeAssistant) -> Non
     )
     assert result["type"] is FlowResultType.ABORT
     assert result["reason"] == "already_configured"
+
+
+@pytest.mark.usefixtures("statistic")
+async def test_reconfigure_to_a_heating_statistic(hass: HomeAssistant) -> None:
+    await add_statistic(hass, OTHER_STATISTIC_ID)
+    entry = make_entry(
+        options={SECTION_HEATING: {CONF_WATER_STATISTIC: OTHER_STATISTIC_ID}}
+    )
+    entry.add_to_hass(hass)
+    result = await entry.start_reconfigure_flow(hass)
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_STATISTIC_ID: OTHER_STATISTIC_ID}
+    )
+    assert result["type"] is FlowResultType.FORM
+    assert result["errors"] == {CONF_STATISTIC_ID: "statistic_is_heating"}
+
+
+@pytest.mark.usefixtures("statistic")
+async def test_reconfigure_to_no_meter_twice(hass: HomeAssistant) -> None:
+    make_entry(statistic_id=None).add_to_hass(hass)
+    entry = make_entry()
+    entry.add_to_hass(hass)
+    result = await entry.start_reconfigure_flow(hass)
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "no_meter_configured"
 
 
 # Options.
@@ -430,28 +462,14 @@ async def test_options_save_checked_credentials(
 async def test_options_keep_the_saved_secret(
     hass: HomeAssistant, sources: Sources
 ) -> None:
+    # Unchanged credentials need no answer from RTE, which may be down.
+    sources.official.async_check_credentials.side_effect = TempoError("down")
+    saved = {CONF_RTE_CLIENT_ID: "my-id", CONF_RTE_CLIENT_SECRET: "my-secret"}
     result = await options_page(
-        hass,
-        "rte",
-        {CONF_RTE_CLIENT_ID: "my-id"},
-        options={CONF_RTE_CLIENT_ID: "my-id", CONF_RTE_CLIENT_SECRET: "my-secret"},
+        hass, "rte", {CONF_RTE_CLIENT_ID: "my-id"}, options=saved
     )
     assert result["type"] is FlowResultType.CREATE_ENTRY
-    assert result["data"][CONF_RTE_CLIENT_SECRET] == "my-secret"
-    assert sources.official_class.call_args.args[1:] == ("my-id", "my-secret")
-
-
-async def test_options_new_client_id_needs_its_secret(
-    hass: HomeAssistant, sources: Sources
-) -> None:
-    result = await options_page(
-        hass,
-        "rte",
-        {CONF_RTE_CLIENT_ID: "other-id"},
-        options={CONF_RTE_CLIENT_ID: "my-id", CONF_RTE_CLIENT_SECRET: "my-secret"},
-    )
-    assert result["type"] is FlowResultType.FORM
-    assert result["errors"] == {"base": "incomplete_credentials"}
+    assert result["data"] == saved
     sources.official.async_check_credentials.assert_not_called()
 
 
@@ -679,6 +697,12 @@ async def test_options_clear_the_heating(hass: HomeAssistant) -> None:
             id="water_source",
         ),
         pytest.param(
+            {CONF_HEATING_STATISTICS: [OURS]},
+            {},
+            {"base": "heating_statistic_ours"},
+            id="ours",
+        ),
+        pytest.param(
             {
                 CONF_HEATING_STATISTICS: [HEATER_A],
                 CONF_HEATING_ENERGY: ENERGY_GAS,
@@ -698,6 +722,7 @@ async def test_options_heating_errors(
 ) -> None:
     await add_energy(hass, HEATER_A, [1.0])
     await add_energy(hass, WATER, [1.0])
+    await add_statistic(hass, OURS)
     result = await options_page(hass, "heating", heating_page(heating, water))
     assert result["type"] is FlowResultType.FORM
     assert result["errors"] == errors

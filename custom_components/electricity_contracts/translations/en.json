@@ -27,10 +27,13 @@
       "statistic_not_energy": "This statistic isn't an energy (Wh, kWh…).",
       "statistic_no_sum": "This statistic has no running total: choose a consumption statistic, like the one the Linky app imports.",
       "statistic_no_data": "This statistic has no data yet.",
-      "statistic_daily": "This statistic only has daily values: they can't be split between off-peak and peak hours. Enable the load curve (hourly consumption) in your Enedis account and in the Linky app."
+      "statistic_daily": "This statistic only has daily values: they can't be split between off-peak and peak hours. Enable the load curve (hourly consumption) in your Enedis account and in the Linky app.",
+      "statistic_ours": "The integration writes this statistic itself. Choose the meter's statistic.",
+      "statistic_is_heating": "This statistic is already a heating or hot water statistic of this source. Choose the meter's statistic."
     },
     "abort": {
-      "already_configured": "This statistic is already configured."
+      "already_configured": "This statistic is already configured.",
+      "no_meter_configured": "A source without a meter already exists."
     }
   },
   "options": {
@@ -129,7 +132,9 @@
       "water_other_energy": "Hot water: your heating statistics already count the hot water, so its own statistic must use the same energy.",
       "indoor_statistic_not_found": "Indoor thermometers: one of them keeps no statistics. It needs the measurement state class.",
       "indoor_statistic_not_temperature": "Indoor thermometers: one of them doesn't measure a temperature (°C, °F…).",
-      "indoor_statistic_no_mean": "Indoor thermometers: one of them has no hourly mean. It needs the measurement state class."
+      "indoor_statistic_no_mean": "Indoor thermometers: one of them has no hourly mean. It needs the measurement state class.",
+      "heating_statistic_ours": "Heating statistics: the integration writes one of them itself. Choose the statistics of the heating alone.",
+      "water_statistic_ours": "Hot water: the integration writes this statistic itself. Choose the statistic of the hot water alone."
     }
   },
   "config_subentries": {
