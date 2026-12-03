@@ -288,6 +288,9 @@
       },
       "create_entry": {
         "default": "Le contrat apparaît dans la page [Contrats](/electricity-contracts) dès que ses coûts sont calculés sur tout l'historique."
+      },
+      "abort": {
+        "reconfigure_successful": "Le contrat est modifié."
       }
     },
     "gas_contract": {
@@ -410,6 +413,9 @@
       },
       "create_entry": {
         "default": "L'onglet Chauffage de la page [Contrats](/electricity-contracts) compte maintenant le gaz au prix de ce contrat."
+      },
+      "abort": {
+        "reconfigure_successful": "Le contrat est modifié."
       }
     }
   },

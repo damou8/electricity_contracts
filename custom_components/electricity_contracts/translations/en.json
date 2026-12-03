@@ -288,6 +288,9 @@
       },
       "create_entry": {
         "default": "The contract shows on the [Contracts](/electricity-contracts) page once its costs are computed over the whole history."
+      },
+      "abort": {
+        "reconfigure_successful": "The contract is changed."
       }
     },
     "gas_contract": {
@@ -410,6 +413,9 @@
       },
       "create_entry": {
         "default": "The Heating tab of the [Contracts](/electricity-contracts) page now counts the gas at the price of this contract."
+      },
+      "abort": {
+        "reconfigure_successful": "The contract is changed."
       }
     }
   },
