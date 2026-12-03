@@ -486,6 +486,8 @@ class ElectricityContractsCoordinator(DataUpdateCoordinator[ElectricityContracts
         A contract priced by hand that has no price yet is still being set up:
         the Contracts page shows it waiting, with a link to add them.
         """
+        if self._stopped:
+            return
         prefix = f"missing_price_{self.config_entry.entry_id}_"
         wanted: dict[str, tuple[Contract, date]] = {}
         for contract in entry_contracts:
@@ -691,6 +693,8 @@ class ElectricityContractsCoordinator(DataUpdateCoordinator[ElectricityContracts
         return self._cache.failing_since.pop(source, None) is not None
 
     def _update_credentials_issue(self) -> None:
+        if self._stopped:  # See _update_issues.
+            return
         issue_id = f"rte_credentials_refused_{self.config_entry.entry_id}"
         refused = isinstance(self.tempo.last_errors.get("rte_official"), TempoAuthError)
         if refused:
@@ -715,6 +719,9 @@ class ElectricityContractsCoordinator(DataUpdateCoordinator[ElectricityContracts
         needs_gas: bool,
         needs_weather: bool,
     ) -> None:
+        # Stopped, the repairs were deleted with the entry: none comes back.
+        if self._stopped:
+            return
         threshold = timedelta(hours=SOURCE_ISSUE_AFTER_HOURS)
         for source, needed, translation_key in (
             (

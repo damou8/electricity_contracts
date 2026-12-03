@@ -198,7 +198,8 @@ async def async_unload_entry(
     """Unload a config entry.
 
     A reload keeps the Contracts page: every change of contract reloads the
-    entry. Disabling the last enabled entry removes it, once unloaded.
+    entry. Disabling the last enabled entry removes the page, once the entry is
+    unloaded.
     """
     return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
 

@@ -204,19 +204,20 @@ class WeatherWriter:
         )
         missing = last is None or last + _HOUR < end or start == first
         revised = end > current_hour - timedelta(days=REVISED_DAYS)
+        rows: list[StatisticData] = []
         if missing or revised:
             temperatures = await self.client.async_hourly_temperatures(
                 coordinates[0], coordinates[1], start, end.date()
             )
-            if self._stopped:
-                return
             rows = [
                 StatisticData(start=moment, mean=value, min=value, max=value)
                 for moment, value in sorted(temperatures.items())
                 if moment < end
             ]
-            if rows:
-                async_add_external_statistics(self.hass, self._metadata(), rows)
+        if self._stopped:
+            return
+        if rows:
+            async_add_external_statistics(self.hass, self._metadata(), rows)
         written = {
             "statistic_id": self.statistic_id,
             "coordinates": coordinates,

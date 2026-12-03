@@ -1,5 +1,6 @@
 """Tests of the cost statistics."""
 
+import asyncio
 from datetime import UTC, date, datetime, timedelta
 from types import MappingProxyType
 from typing import Any
@@ -662,3 +663,28 @@ async def test_unloaded_entry_writes_nothing(
         )
     assert not await rows(hass, f"{BASE}_cost")
     assert f"{DOMAIN}.{entry.entry_id}.statistics" not in hass_storage
+
+
+async def test_removed_during_an_update(
+    hass: HomeAssistant, hass_storage: dict[str, Any]
+) -> None:
+    entry = await setup_entry(hass, make_entry([BASE_CONTRACT]))
+    coordinator: ElectricityContractsCoordinator = entry.runtime_data
+    coordinator.costing.request_recompute()
+    reached, release = asyncio.Event(), asyncio.Event()
+    read_rows = coordinator.costing._async_source_rows
+
+    async def blocked(*args: Any) -> Any:
+        reached.set()
+        await release.wait()
+        return await read_rows(*args)
+
+    with patch.object(coordinator.costing, "_async_source_rows", side_effect=blocked):
+        update = hass.async_create_task(coordinator.async_refresh())
+        await reached.wait()
+        await hass.config_entries.async_remove(entry.entry_id)
+        release.set()
+        await update
+    await settle(hass)
+    assert not await rows(hass, f"{BASE}_cost", ACTUAL)
+    assert not [key for key in hass_storage if entry.entry_id in key]
