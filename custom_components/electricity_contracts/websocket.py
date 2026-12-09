@@ -39,6 +39,7 @@ from .coordinator import (
     ElectricityContractsConfigEntry,
     ElectricityContractsCoordinator,
 )
+from .costing import last_rows_daily
 from .data import (
     Contract,
     Heating,
@@ -55,8 +56,6 @@ from .statistics import SeriesStatus
 from .weather import outdoor_fill, outdoor_source, outdoor_statistic
 
 _HOUR = timedelta(hours=1)
-# Rows at least 23 hours apart (a day, or a day when the clocks change).
-_DAILY_SECONDS = 23 * 3600
 # Longer windows are split into months.
 _MAX_DAYS_BY_DAY = 62
 
@@ -200,8 +199,8 @@ def _steps(hass: HomeAssistant, ids: set[str]) -> dict[str, str]:
             hass, 2, statistic_id, convert_units=False, types={"sum", "mean"}
         ).get(statistic_id, [])
         if len(rows) == 2:  # noqa: PLR2004 - the last two rows
-            gap = rows[0]["start"] - rows[1]["start"]
-            steps[statistic_id] = "day" if gap >= _DAILY_SECONDS else "hour"
+            daily = last_rows_daily([row["start"] for row in rows])
+            steps[statistic_id] = "day" if daily else "hour"
     return steps
 
 

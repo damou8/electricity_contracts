@@ -1,6 +1,6 @@
 """Tests of the config, options and subentry flows."""
 
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import Any
 
 import pytest
@@ -51,6 +51,7 @@ from custom_components.electricity_contracts.const import (
     DOMAIN,
     ENERGY_ELECTRICITY,
     ENERGY_GAS,
+    FRANCE_TIME_ZONE,
     NO_METER,
     OFF_PEAK_OTHER,
     PRICING_ENTITY,
@@ -178,7 +179,14 @@ async def add_bad_statistics(hass: HomeAssistant) -> None:
     await add_statistic(hass, "linky:temperature", unit="°C")
     await add_statistic(hass, "linky:no_sum", has_sum=False)
     await add_statistic(hass, "linky:empty", hours=0)
-    await add_statistic(hass, "linky:daily", hours=3, step=timedelta(days=1))
+    # Daily rows start at midnight, French time.
+    await add_statistic(
+        hass,
+        "linky:daily",
+        hours=3,
+        step=timedelta(days=1),
+        start=datetime(2026, 3, 1, tzinfo=FRANCE_TIME_ZONE),
+    )
     await add_statistic(hass, OURS)
 
 
