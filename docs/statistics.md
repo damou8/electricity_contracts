@@ -17,7 +17,7 @@ Pour chaque contrat, l'intégration écrit des statistiques horaires :
 Si au moins un contrat a une période d'activité, trois statistiques suivent votre contrat réel jour par jour :
 - **Coût réel** : la part variable ;
 - **Abonnement réel** : la part fixe ;
-- **Énergie réelle** : les kWh valorisés.
+- **Énergie réelle** : les kWh comptés dans le coût réel.
 
 Elles commencent à la première heure de consommation et suivent la source au fil des imports. Les noms sont dans la langue du serveur.
 
@@ -119,7 +119,7 @@ For each contract the integration writes hourly statistics:
 If at least one contract has days in force, three statistics follow your actual contract day by day:
 - **Actual cost**: the variable part;
 - **Actual subscription**: the fixed part;
-- **Actual energy**: the kWh costed.
+- **Actual energy**: the kWh counted in the actual cost.
 
 Names follow the server language.
 
