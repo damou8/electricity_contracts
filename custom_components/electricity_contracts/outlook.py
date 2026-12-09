@@ -11,6 +11,7 @@ from elec_tariffs import (
     ContractKind,
     ContractRules,
     DayShape,
+    MissingColorError,
     PricePeriod,
     TempoColor,
     Tranche,
@@ -20,6 +21,7 @@ from elec_tariffs import (
     season_of,
     tempo_day,
 )
+from elec_tariffs import tranche_at as library_tranche_at
 from homeassistant.components.recorder.statistics import statistics_during_period
 from homeassistant.const import UnitOfEnergy
 from homeassistant.core import HomeAssistant
@@ -73,18 +75,10 @@ def tranche_at(
     local: datetime, rules: ContractRules, calendar: Mapping[date, TempoColor]
 ) -> Tranche | None:
     """Return the tranche at a moment (French time), None if its color is unknown."""
-    if rules.kind is ContractKind.BASE:
-        return Tranche.BASE
-    if rules.kind is ContractKind.HPHC:
-        weekend = rules.weekend_off_peak and local.weekday() >= _SATURDAY
-        if weekend or is_off_peak(local.time(), rules.off_peak):
-            return Tranche.HC
-        return Tranche.HP
-    color = calendar.get(tempo_day(local))
-    if color is None:
+    try:
+        return library_tranche_at(local, rules, calendar)
+    except MissingColorError:
         return None
-    part = "hc" if is_off_peak(local.time(), TEMPO_OFF_PEAK) else "hp"
-    return Tranche(f"{color.value}_{part}")
 
 
 def placed_days(calendar: Mapping[date, TempoColor], day: date) -> list[TempoColor]:
