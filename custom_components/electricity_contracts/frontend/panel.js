@@ -2952,12 +2952,12 @@ class ElectricityContractsPanel extends HTMLElement {
 
   // Columns, hatched where a bucket is only partly covered by the data.
   // Columns side by side, or stacked in one column from the first series up.
-  _drawColumns(container, series, { temperatures = null, axis, format, partial = new Set(), stacked = false, buckets = this._periodBuckets() } = {}) {
+  _drawColumns(container, series, { temperatures = null, axis, format: formatValue, partial = new Set(), stacked = false, buckets = this._periodBuckets() } = {}) {
     const items = buckets.items;
     const values = stacked ? items.map((bucket, index) => series.reduce((sum, item) => sum + (item.values[index] || 0), 0)) : series.flatMap((item) => item.values);
     const frame = this._frame(container, values, false, axis, buckets);
     frame.temperatures = temperatures;
-    frame.format = format;
+    frame.format = formatValue;
     frame.stacked = stacked;
     const { root, margin, plotHeight, x, y, band } = frame;
     // The series a partial month hatches: the actual cost, or the consumption
@@ -3028,11 +3028,11 @@ class ElectricityContractsPanel extends HTMLElement {
     return frame;
   }
 
-  _drawLines(container, series, { zero, temperatures = null, axis, format, buckets = this._periodBuckets() }) {
+  _drawLines(container, series, { zero, temperatures = null, axis, format: formatValue, buckets = this._periodBuckets() }) {
     const values = series.flatMap((item) => item.values);
     const frame = this._frame(container, values, zero, axis, buckets);
     frame.temperatures = temperatures;
-    frame.format = format;
+    frame.format = formatValue;
     const { root, margin, plotHeight, plotWidth, x, y, count } = frame;
     const lines = s("g");
     for (const item of series) {
@@ -3124,7 +3124,7 @@ class ElectricityContractsPanel extends HTMLElement {
   // The head and the rows of the tooltip of a bucket: each series, and the temperature.
   _tooltipContent(frame, index, series) {
     const bucket = frame.buckets.items[index];
-    const format = frame.format || ((amount) => this._money(amount));
+    const formatValue = frame.format || ((amount) => this._money(amount));
     const items = [...series].map((item) => ({ item, value: item.values[index] }));
     // A stack reads from its top; columns side by side from the highest.
     if (frame.stacked) items.reverse();
@@ -3134,7 +3134,7 @@ class ElectricityContractsPanel extends HTMLElement {
         "div",
         { class: "row" },
         h("span", { class: "line-key", style: { background: item.color || this._color(item.id) } }),
-        h("strong", {}, format(value)),
+        h("strong", {}, formatValue(value)),
         h("span", {}, item.name),
       ),
     );
@@ -3142,11 +3142,11 @@ class ElectricityContractsPanel extends HTMLElement {
     if (temperature !== null) {
       rows.push(h("div", { class: "row" }, h("span", { class: "line-key", style: { background: frame.temperatureColor || "var(--ec-s2)" } }), h("strong", {}, this._degrees(temperature)), h("span", {}, this._t("temperature"))));
     }
-    const total = frame.stacked ? ` · ${format(items.reduce((sum, { value }) => sum + (value || 0), 0))}` : "";
+    const total = frame.stacked ? ` · ${formatValue(items.reduce((sum, { value }) => sum + (value || 0), 0))}` : "";
     return [h("div", { class: "head" }, `${this._bucketLabel(bucket.start, true, frame.monthly)}${total}`), ...rows];
   }
 
-  _seriesTable(value, withActual, contracts = this._data.contracts, extra = null, format = (amount) => this._money(amount), buckets = this._data.series) {
+  _seriesTable(value, withActual, contracts = this._data.contracts, extra = null, formatAmount = (amount) => this._money(amount), buckets = this._data.series) {
     const head = h(
       "tr",
       {},
@@ -3162,7 +3162,7 @@ class ElectricityContractsPanel extends HTMLElement {
         h("td", {}, this._bucketLabel(bucket.start, true)),
         contracts.map((contract) => {
           const amount = value(bucket, contract, index);
-          return h("td", {}, amount === null || amount === undefined ? "—" : format(amount));
+          return h("td", {}, amount === null || amount === undefined ? "—" : formatAmount(amount));
         }),
         withActual && this._data.actual ? h("td", {}, bucket.actual === null ? "—" : this._money(bucket.actual)) : null,
         extra ? h("td", {}, extra.values[index] === null ? "—" : extra.format(extra.values[index])) : null,
@@ -3576,7 +3576,9 @@ class ElectricityContractsPanel extends HTMLElement {
       const span = at(end) - at(start);
       if (span <= 0) continue;
       root.append(s("rect", { x: at(start), y: margin.top, width: span, height: plotHeight, style: { fill: "var(--ec-wash)" } }));
-      const label = span >= long.length * 6.5 + 8 ? long : span >= short.length * 6.5 + 4 ? short : null;
+      let label = null;
+      if (span >= long.length * 6.5 + 8) label = long;
+      else if (span >= short.length * 6.5 + 4) label = short;
       if (label) root.append(s("text", { x: at(start) + span / 2, y: margin.top - 8, "text-anchor": "middle" }, label));
     }
     this._yAxis(root, ticks, labels, y, { left: margin.left, right: width - margin.right, gap: 6 });
@@ -4057,8 +4059,11 @@ class ElectricityContractsPanel extends HTMLElement {
     const costs = days.map((day) => day.cost).filter((cost) => cost !== null);
     const cheapest = Math.min(...costs);
     const spread = Math.max(...costs) - cheapest || 1;
-    const fill = (day) =>
-      tempo ? DAY_FILLS[day.color] || "var(--ec-axis)" : day.cost === null ? "var(--ec-axis)" : costFill(30 + 70 * ((day.cost - cheapest) / spread));
+    const fill = (day) => {
+      if (tempo) return DAY_FILLS[day.color] || "var(--ec-axis)";
+      if (day.cost === null) return "var(--ec-axis)";
+      return costFill(30 + 70 * ((day.cost - cheapest) / spread));
+    };
     const place = (time) => {
       const offset = Math.round((time - origin) / DAY_MS);
       return { x: left + Math.floor(offset / 7) * pitch, y: top + (offset % 7) * pitch };
@@ -4666,7 +4671,10 @@ class ElectricityContractsPanel extends HTMLElement {
         { class: "dpe-scale" },
         h("h3", {}, this._t(name === "energy" ? "dpeEnergy" : "dpeClimate")),
         DPE_LETTERS.map((letter, index) => {
-          const range = index === 0 ? `≤ ${bounds[0]}` : index === bounds.length ? `> ${bounds[bounds.length - 1]}` : this._t("dpeRange", { from: bounds[index - 1] + 1, to: bounds[index] });
+          let range;
+          if (index === 0) range = `≤ ${bounds[0]}`;
+          else if (index === bounds.length) range = `> ${bounds[bounds.length - 1]}`;
+          else range = this._t("dpeRange", { from: bounds[index - 1] + 1, to: bounds[index] });
           const current = letter === classes[name];
           return h(
             "div",
@@ -4896,25 +4904,23 @@ class ElectricityContractsPanel extends HTMLElement {
     const perDegree = this._perDegree(heating);
     const cost = totals.heating_cost;
     const before = heating.before;
-    const costSub = estimated
-      ? this._t("fromTheWeather")
-      : before && cost !== null
-        ? this._t("measuredOnly")
-        : cost !== null
-          ? this._t(heating.gas ? "atGasPrice" : "atContractPrices")
-          : this._t(heating.gas ? "noGasPrice" : "partlyPriced");
+    let costSub;
+    if (estimated) costSub = this._t("fromTheWeather");
+    else if (before && cost !== null) costSub = this._t("measuredOnly");
+    else if (cost !== null) costSub = this._t(heating.gas ? "atGasPrice" : "atContractPrices");
+    else costSub = this._t(heating.gas ? "noGasPrice" : "partlyPriced");
     const energy = totals.heating + (before ? before.heating : 0);
     // Without a measured day, nothing is costed: only the estimated kWh show.
     const measured = !before || heating.days.length > 0;
+    let consumptionSub = null;
+    if (!measured) consumptionSub = this._t("estimatedFromLinky");
+    else if (before) consumptionSub = this._t("ofWhichEstimated", { energy: this._kwh(before.heating) });
+    else if (days) consumptionSub = this._t("perDayEnergy", { energy: this._kwh(energy / days) });
     return h(
       "section",
       { class: "card kpis" },
       measured ? kpiTile(this._t("heatingCost"), cost !== null ? this._money(cost, 0) : "—", costSub) : null,
-      kpiTile(
-        this._t("consumption"),
-        this._kwh(energy),
-        !measured ? this._t("estimatedFromLinky") : before ? this._t("ofWhichEstimated", { energy: this._kwh(before.heating) }) : days ? this._t("perDayEnergy", { energy: this._kwh(energy / days) }) : null,
-      ),
+      kpiTile(this._t("consumption"), this._kwh(energy), consumptionSub),
       totals.share !== null ? kpiTile(this._t("heatingShareLabel"), this._share(totals.share), this._t(heating.gas ? "ofHomeEnergy" : before ? "ofTheElectricityMeasured" : "ofTheElectricity")) : null,
       heating.water_split && measured
         ? kpiTile(this._t("hotWater"), totals.water_cost !== null ? this._money(totals.water_cost, 0) : this._kwh(totals.water), totals.water_cost !== null ? this._kwh(totals.water) : null)
@@ -5158,19 +5164,19 @@ class ElectricityContractsPanel extends HTMLElement {
     ].filter((item) => item && item.value > 0);
     const all = items.reduce((sum, item) => sum + item.value, 0);
     if (!(all > 0)) return null;
-    const format = (value) => (euros ? this._money(value, 0) : this._kwh(value));
+    const formatValue = (value) => (euros ? this._money(value, 0) : this._kwh(value));
     return this._card(
       this._t("homeEnergy"),
       [
-        this._lead(format(all), items.map((item) => `${item.name} ${this._share(item.value / all)}`).join(" · ")),
+        this._lead(formatValue(all), items.map((item) => `${item.name} ${this._share(item.value / all)}`).join(" · ")),
         h(
           "div",
-          { class: "segments", role: "img", "aria-label": items.map((item) => `${item.name} ${format(item.value)}`).join(", ") },
+          { class: "segments", role: "img", "aria-label": items.map((item) => `${item.name} ${formatValue(item.value)}`).join(", ") },
           items.map((item) =>
-            h("div", { class: "segment", style: { "flex-grow": String(item.value), "flex-basis": "0", background: item.color, color: item.ink } }, item.value / all >= 0.15 ? format(item.value) : ""),
+            h("div", { class: "segment", style: { "flex-grow": String(item.value), "flex-basis": "0", background: item.color, color: item.ink } }, item.value / all >= 0.15 ? formatValue(item.value) : ""),
           ),
         ),
-        this._keys(...items.map((item) => [h("span", { class: "swatch", style: { background: item.color } }), `${item.name} · ${format(item.value)}`])),
+        this._keys(...items.map((item) => [h("span", { class: "swatch", style: { background: item.color } }), `${item.name} · ${formatValue(item.value)}`])),
       ],
       {
         info: [this._t("homeEnergyInfo"), euros ? null : this._t("homeEnergyKwh"), this._waterNote(heating)],
