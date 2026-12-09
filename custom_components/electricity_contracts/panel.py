@@ -8,6 +8,7 @@ from homeassistant.components.http.server import StaticPathConfig
 from homeassistant.core import HomeAssistant, callback
 
 from .const import DOMAIN
+from .data import in_language
 
 PANEL_URL_PATH = "electricity-contracts"
 PANEL_ELEMENT = "electricity-contracts-panel"
@@ -38,11 +39,10 @@ async def async_register_panel(hass: HomeAssistant) -> None:
     # Another source may have added it meanwhile.
     if frontend.async_panel_exists(hass, PANEL_URL_PATH):
         return
-    language = hass.config.language.split("-")[0]
     frontend.async_register_built_in_panel(
         hass,
         component_name="custom",
-        sidebar_title=_TITLES.get(language, _TITLES["en"]),
+        sidebar_title=in_language(hass, _TITLES),
         sidebar_icon=PANEL_ICON,
         frontend_url_path=PANEL_URL_PATH,
         config={

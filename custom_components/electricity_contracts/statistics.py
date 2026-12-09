@@ -58,6 +58,7 @@ from .costing import (
 from .data import (
     Contract,
     format_time_range,
+    in_language,
     price_periods,
     source_object,
     source_statistic,
@@ -287,9 +288,8 @@ class StatisticsWriter:
         self._state = _State()
         self._recompute_all = False
         self._stopped = False
-        language = hass.config.language.split("-")[0]
-        self._names = _NAMES.get(language, _NAMES["en"])
-        self._tranche_names = _TRANCHE_NAMES.get(language, _TRANCHE_NAMES["en"])
+        self._names = in_language(hass, _NAMES)
+        self._tranche_names = in_language(hass, _TRANCHE_NAMES)
         self._currency = CURRENCY
 
     async def async_load(self) -> None:

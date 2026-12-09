@@ -219,6 +219,11 @@ def contracts(entry: ConfigEntry) -> list[Contract]:
     ]
 
 
+def in_language[T](hass: HomeAssistant, texts: Mapping[str, T]) -> T:
+    """Pick the text in the server's language, English if it has none."""
+    return texts.get(hass.config.language.split("-")[0], texts["en"])
+
+
 def in_force(entry_contracts: list[Contract], day: date) -> Contract | None:
     """Return the contract that was in force on `day`, if any."""
     return next(

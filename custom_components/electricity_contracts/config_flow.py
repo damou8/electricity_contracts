@@ -109,6 +109,7 @@ from .data import (
     contracts,
     format_time_range,
     gas_contracts,
+    in_language,
     parse_time_range,
     periods_overlap,
 )
@@ -545,8 +546,7 @@ class ElectricityContractsConfigFlow(ConfigFlow, domain=DOMAIN):
         return await async_validate_statistic(self.hass, statistic_id)
 
     def _no_meter_title(self) -> str:
-        language = self.hass.config.language.split("-")[0]
-        return NO_METER_TITLES.get(language, NO_METER_TITLES["en"])
+        return in_language(self.hass, NO_METER_TITLES)
 
     async def _async_title_is_ours(self, entry: ConfigEntry) -> bool:
         """Tell whether an entry's title is the one the integration gave it.
@@ -1158,6 +1158,15 @@ class _PricedSubentryFlow(ConfigSubentryFlow):
             return await self.async_step_price_entity()
         return self._async_save()
 
+    def _read_name_and_period(
+        self, user_input: dict[str, Any], errors: dict[str, str]
+    ) -> dict[str, str | None]:
+        """Keep the name and return the days in force; add what is wrong to `errors`."""
+        self._title = user_input[CONF_NAME].strip()
+        if error := self._name_error():
+            errors[CONF_NAME] = error
+        return self._active_period(user_input[SECTION_ACTIVE], errors)
+
     def _name_error(self) -> str | None:
         """Return why the name can't be used: the compare action selects by name."""
         if not self._title:
@@ -1358,10 +1367,7 @@ class ContractSubentryFlow(_PricedSubentryFlow):
         kind = self._kind
         errors: dict[str, str] = {}
         if user_input is not None:
-            self._title = user_input[CONF_NAME].strip()
-            if error := self._name_error():
-                errors[CONF_NAME] = error
-            period = self._active_period(user_input[SECTION_ACTIVE], errors)
+            period = self._read_name_and_period(user_input, errors)
             if not errors:
                 self._data.update(period)
                 if kind is ContractKind.HPHC:
@@ -1451,15 +1457,13 @@ class ContractSubentryFlow(_PricedSubentryFlow):
 
     def _default_name(self) -> str:
         """Name a new contract after its kind and power, unlike the others."""
-        language = self.hass.config.language.split("-")[0]
-        names = _KIND_NAMES.get(language, _KIND_NAMES["en"])
-        kind = names[self._kind]
+        kind = in_language(self.hass, _KIND_NAMES)[self._kind]
         if CONF_KVA in self._data:
             return self._unique_name(f"{kind} {self._data[CONF_KVA]} kVA")
         how = (
             _SENSOR_PRICE if self._data[CONF_PRICING] == PRICING_ENTITY else _MY_PRICES
         )
-        return self._unique_name(f"{kind} · {how.get(language, how['en'])}")
+        return self._unique_name(f"{kind} · {in_language(self.hass, how)}")
 
     def _price_fields(self) -> dict[vol.Marker, Any]:
         return {
@@ -1558,10 +1562,7 @@ class GasContractSubentryFlow(_PricedSubentryFlow):
         """Name the contract and set when it was in force."""
         errors: dict[str, str] = {}
         if user_input is not None:
-            self._title = user_input[CONF_NAME].strip()
-            if error := self._name_error():
-                errors[CONF_NAME] = error
-            period = self._active_period(user_input[SECTION_ACTIVE], errors)
+            period = self._read_name_and_period(user_input, errors)
             if not errors:
                 self._data.update(period)
                 return await self._async_after_details()
@@ -1593,15 +1594,14 @@ class GasContractSubentryFlow(_PricedSubentryFlow):
         return super()._overlaps_another_contract(active_from or date.min, active_to)
 
     def _default_name(self) -> str:
-        language = self.hass.config.language.split("-")[0]
-        gas = _GAS.get(language, _GAS["en"])
+        gas = in_language(self.hass, _GAS)
         pricing = self._data[CONF_PRICING]
         if pricing == PRICING_OFFICIAL:
-            names = _PROFILE_NAMES.get(language, _PROFILE_NAMES["en"])
+            names = in_language(self.hass, _PROFILE_NAMES)
             how = names[GasProfile(self._data[CONF_PROFILE])]
         else:
             texts = _SENSOR_PRICE if pricing == PRICING_ENTITY else _MY_PRICES
-            how = texts.get(language, texts["en"])
+            how = in_language(self.hass, texts)
         return self._unique_name(f"{gas} · {how}")
 
     def _price_fields(self) -> dict[vol.Marker, Any]:

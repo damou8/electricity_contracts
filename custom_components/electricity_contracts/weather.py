@@ -32,7 +32,7 @@ from homeassistant.helpers.storage import Store
 from homeassistant.util.unit_conversion import TemperatureConverter
 
 from .const import CONF_TEMPERATURE, CONF_WEATHER, DOMAIN
-from .data import source_object
+from .data import in_language, source_object
 from .readers import day_start, last_rows
 from .statistics import async_clear_statistics, async_statistic_first_day
 
@@ -234,11 +234,10 @@ class WeatherWriter:
         return datetime.fromtimestamp(rows[0]["start"], UTC) if rows else None
 
     def _metadata(self) -> StatisticMetaData:
-        language = self.hass.config.language.split("-")[0]
         return StatisticMetaData(
             mean_type=StatisticMeanType.ARITHMETIC,
             has_sum=False,
-            name=_NAMES.get(language, _NAMES["en"]),
+            name=in_language(self.hass, _NAMES),
             source=DOMAIN,
             statistic_id=self.statistic_id,
             unit_class=TemperatureConverter.UNIT_CLASS,
