@@ -1917,21 +1917,16 @@ class ElectricityContractsPanel extends HTMLElement {
       this._filters.replaceChildren();
       return;
     }
-    const modes = ["month", "season", "year", "rolling", "custom"].map((mode) =>
-      h(
-        "button",
-        {
-          "aria-pressed": String(this._mode === mode),
-          onclick: () => {
-            if (this._mode === mode) return;
-            this._mode = mode;
-            this._load();
-          },
+    const modes = ["month", "season", "year", "rolling", "custom"].map((mode) => [mode, this._t(mode === "season" ? "seasonMode" : mode)]);
+    const children = [
+      this._segmented(this._t("period"), modes, {
+        pressed: this._mode,
+        select: (mode) => {
+          this._mode = mode;
+          this._load();
         },
-        this._t(mode === "season" ? "seasonMode" : mode),
-      ),
-    );
-    const children = [h("div", { class: "segmented", role: "group", "aria-label": this._t("period") }, modes)];
+      }),
+    ];
     const first = entry.energy_first_day || entry.first_day || entry.last_day;
     if (this._mode === "season" && this._season !== null) {
       children.push(
@@ -2409,25 +2404,18 @@ class ElectricityContractsPanel extends HTMLElement {
   _renderEvolution() {
     this._timeChart = h("div", { class: "chart" });
     const by = this._data.group_by === "month" ? "Month" : "Day";
-    const measures = h(
-      "div",
-      { class: "segmented small", role: "group", "aria-label": this._t("measure") },
-      Object.entries(MEASURES)
-        .filter(([measure]) => this._costed() || measure === "energy")
-        .map(([measure, label]) =>
-        h(
-          "button",
-          {
-            "aria-pressed": String(this._measureNow() === measure),
-            onclick: () => {
-              if (this._measure === measure) return;
-              this._measure = measure;
-              this._renderContent();
-            },
-          },
-          label,
-        ),
-      ),
+    const measures = this._segmented(
+      this._t("measure"),
+      Object.entries(MEASURES).filter(([measure]) => this._costed() || measure === "energy"),
+      {
+        pressed: this._measureNow(),
+        selected: this._measure,
+        small: true,
+        select: (measure) => {
+          this._measure = measure;
+          this._renderContent();
+        },
+      },
     );
     const heating = this._heating;
     const split = heating && heating.totals && (!heating.gas || (heating.water_split && !heating.water_gas)) && this._measureNow() !== "price";
@@ -2487,6 +2475,27 @@ class ElectricityContractsPanel extends HTMLElement {
     const [year, month, day] = lastDayOf(range.end).split("-").map(Number);
     if (day !== monthEnd(year, month)) partial.add(series.length - 1);
     return partial;
+  }
+
+  // Buttons side by side, one pressed: `options` are [value, label]; `select` runs on another value than `selected`.
+  _segmented(label, options, { pressed, selected = pressed, select, small = false }) {
+    return h(
+      "div",
+      { class: small ? "segmented small" : "segmented", role: "group", "aria-label": label },
+      options.map(([value, text]) =>
+        h(
+          "button",
+          {
+            "aria-pressed": String(pressed === value),
+            onclick: () => {
+              if (selected === value) return;
+              select(value);
+            },
+          },
+          text,
+        ),
+      ),
+    );
   }
 
   _toggle(view) {
@@ -4961,26 +4970,20 @@ class ElectricityContractsPanel extends HTMLElement {
     this._heatingDaysChart = h("div", { class: "chart" });
     const priced = this._heatingMeasureShown(heating) !== "energy" || heating.days.some((day) => day.heating_cost !== null);
     const measures = priced
-      ? h(
-          "div",
-          { class: "segmented small", role: "group", "aria-label": this._t("measure") },
+      ? this._segmented(
+          this._t("measure"),
           [
             ["cost", "€"],
             ["energy", "kWh"],
-          ].map(([measure, label]) =>
-            h(
-              "button",
-              {
-                "aria-pressed": String(this._heatingMeasure === measure),
-                onclick: () => {
-                  if (this._heatingMeasure === measure) return;
-                  this._heatingMeasure = measure;
-                  this._renderContent();
-                },
-              },
-              label,
-            ),
-          ),
+          ],
+          {
+            pressed: this._heatingMeasure,
+            small: true,
+            select: (measure) => {
+              this._heatingMeasure = measure;
+              this._renderContent();
+            },
+          },
         )
       : null;
     const { monthly } = this._heatingBuckets(heating);
