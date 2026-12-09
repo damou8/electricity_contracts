@@ -154,7 +154,6 @@ const STRINGS = {
     meterTag: "Meter",
     stepHour: "hourly",
     stepDay: "daily",
-    rte: "RTE",
     lastYear: "last year",
     notTracked: "not tracked",
     estimatedTag: "estimated",
@@ -183,7 +182,6 @@ const STRINGS = {
     cheaper: "Cheaper",
     dearer: "Dearer",
     calendarKeys: "Calendar: the arrow keys change the day",
-    color: "Color",
     spend: "Where the money goes",
     energyShare: "Share of kWh",
     costShare: "Share of euros",
@@ -210,7 +208,6 @@ const STRINGS = {
     sincePrevious: "{change} vs previous prices",
     showPrices: "Show the prices",
     hidePrices: "Hide the prices",
-    unit: "€/kWh",
     noContractInForce: "Set when your contract started (in the contract's settings) to see what you paid.",
     contractInForceNoPrice: "{name} has no price yet. Add its prices to see what you paid.",
     ofWhichSubscription: "of which {amount} of subscription",
@@ -224,7 +221,6 @@ const STRINGS = {
     next: "Next",
     from: "From",
     to: "To",
-    window: "{start} to {end}",
     windowDays: "{window} · {days} of data",
     costsFrom: "costs start on {date}",
     fromTo: "{start} to {end}",
@@ -253,7 +249,6 @@ const STRINGS = {
     period: "Period",
     actual: "Actual cost",
     tranche: "Tranche",
-    energy: "Energy",
     cost: "Cost",
     pricesFrom: "Prices from {start} to {end}",
     pricesOf: "prices of {date}",
@@ -491,7 +486,6 @@ const STRINGS = {
     meterTag: "Compteur",
     stepHour: "horaire",
     stepDay: "journalier",
-    rte: "RTE",
     lastYear: "l'an dernier",
     notTracked: "non suivi",
     estimatedTag: "estimé",
@@ -520,7 +514,6 @@ const STRINGS = {
     cheaper: "Moins cher",
     dearer: "Plus cher",
     calendarKeys: "Calendrier : les flèches changent de jour",
-    color: "Couleur",
     spend: "Où partent les euros",
     energyShare: "Part des kWh",
     costShare: "Part des euros",
@@ -547,7 +540,6 @@ const STRINGS = {
     sincePrevious: "{change} vs prix précédents",
     showPrices: "Voir les prix",
     hidePrices: "Masquer les prix",
-    unit: "€/kWh",
     noContractInForce: "Indiquez le début de votre contrat (dans les réglages du contrat) pour voir ce que vous avez payé.",
     contractInForceNoPrice: "{name} n'a pas encore de prix. Ajoutez ses prix pour voir ce que vous avez payé.",
     ofWhichSubscription: "dont {amount} d'abonnement",
@@ -561,7 +553,6 @@ const STRINGS = {
     next: "Suivant",
     from: "Du",
     to: "Au",
-    window: "Du {start} au {end}",
     windowDays: "{window} · {days} de données",
     costsFrom: "les coûts commencent le {date}",
     fromTo: "du {start} au {end}",
@@ -590,7 +581,6 @@ const STRINGS = {
     period: "Période",
     actual: "Coût réel",
     tranche: "Tranche",
-    energy: "Énergie",
     cost: "Coût",
     pricesFrom: "Prix du {start} au {end}",
     pricesOf: "prix du {date}",
@@ -762,14 +752,12 @@ const STYLE = `
   --ec-s7: #6250d6;
   --ec-s8: #e34948;
   --ec-other: #898781;
-  --ec-good: #006300;
   --ec-warn: #a35f00;
   --ec-money: var(--ec-s7);
   --ec-money-soft: rgba(98, 80, 214, 0.35);
   --ec-money-2: #b9b1f0;
 }
 :host([dark]) {
-  --ec-muted: #898781;
   --ec-grid: #2c2c2a;
   --ec-axis: #383835;
   --ec-wash: rgba(255, 255, 255, 0.06);
@@ -779,10 +767,8 @@ const STYLE = `
   --ec-s3: #199e70;
   --ec-s4: #c98500;
   --ec-s5: #d55181;
-  --ec-s6: #008300;
   --ec-s7: #9085e9;
   --ec-s8: #e66767;
-  --ec-good: #0ca30c;
   --ec-warn: #e0a030;
   --ec-money-soft: rgba(144, 133, 233, 0.4);
   --ec-money-2: #4b4578;
@@ -1158,7 +1144,7 @@ a.toggle { display: inline-block; margin-top: 8px; text-decoration: none; }
 .table-wrap { overflow-x: auto; }
 table { border-collapse: collapse; width: 100%; font-size: 13px; }
 th, td { padding: 6px 8px; text-align: right; border-bottom: 1px solid var(--divider-color, var(--ec-grid)); white-space: nowrap; font-variant-numeric: tabular-nums; }
-th:first-child, td:first-child, th.left, td.left { text-align: left; }
+th:first-child, td:first-child { text-align: left; }
 .wrap-head th { white-space: normal; }
 th { color: var(--ec-text-2); font-weight: 500; }
 td .swatch { display: inline-block; vertical-align: -1px; margin-right: 6px; }
@@ -1450,11 +1436,6 @@ function dayPieces(ranges) {
   return ranges.flatMap(([start, end]) => (start < end ? [[start, end]] : [[start, 24], [0, end]]));
 }
 
-// The part of the hour starting at `hour` that is off-peak.
-function offPeakPart(ranges, hour) {
-  return dayPieces(ranges).reduce((sum, [start, end]) => sum + Math.max(0, Math.min(end, hour + 1) - Math.max(start, hour)), 0);
-}
-
 // A step of the violet scale, from the card's color (0) to the full violet.
 function costFill(step) {
   return `color-mix(in srgb, var(--ec-money) ${Math.round(step)}%, var(--ec-surface))`;
@@ -1556,14 +1537,6 @@ class ElectricityContractsPanel extends HTMLElement {
     if (this._menu) {
       this._menu.narrow = narrow;
     }
-  }
-
-  set panel(panel) {
-    this._panel = panel;
-  }
-
-  set route(route) {
-    this._route = route;
   }
 
   connectedCallback() {
@@ -2058,10 +2031,11 @@ class ElectricityContractsPanel extends HTMLElement {
   }
 
   _windowText(data = this._data) {
-    return this._t("window", {
+    const text = this._t("fromTo", {
       start: this._dayLabel(data.start.slice(0, 10)),
       end: this._dayLabel(lastDayOf(data.end)),
     });
+    return capitalize(text, this._locale);
   }
 
   _nav(label, hasPrevious, hasNext, move) {
