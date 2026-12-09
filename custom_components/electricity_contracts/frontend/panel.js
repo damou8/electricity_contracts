@@ -2132,6 +2132,7 @@ class ElectricityContractsPanel extends HTMLElement {
     const inputs = entry.inputs || {};
     const heating = entry.heating;
     const named = (id) => this._statisticName(id);
+    const span = (start, end) => this._t("fromTo", { start: this._dayLabel(start), end: this._dayLabel(end) });
     // The step of statistics, hourly or daily, once for those that share it.
     const step = (...steps) => [...new Set(steps.filter(Boolean))].map((value) => this._t(value === "day" ? "stepDay" : "stepHour"));
     const steps = (ids) => step(...ids.map((id) => (inputs.steps || {})[id]));
@@ -2148,7 +2149,6 @@ class ElectricityContractsPanel extends HTMLElement {
         const daily = this._data && this._data.daily;
         if (entry.meter === false || !daily) return this._use("consumption");
         const name = inputs.meter === "linky" ? "Linky" : this._t("meterTag");
-        const span = (start, end) => this._t("fromTo", { start: this._dayLabel(start), end: this._dayLabel(end) });
         // The dates follow the tags, in plain text.
         const dated = (step, start, end) => ({ ...row(ICONS.meter, "var(--ec-money)", "useConsumption", [name, this._t(step)]), period: span(start, end) });
         const rows = [dated("stepDay", daily.first, daily.last)];
@@ -2188,7 +2188,6 @@ class ElectricityContractsPanel extends HTMLElement {
         const days = this._heating.days;
         const end = days.length ? days[days.length - 1].date : null;
         if (!before || !measured || !end) return measured;
-        const span = (start, stop) => this._t("fromTo", { start: this._dayLabel(start), end: this._dayLabel(stop) });
         return [
           { ...row(ICONS.radiator, "var(--ec-s2)", "useHeating", ["Linky", this._t("estimatedTag")], "estimated"), period: span(before.start, before.end) },
           { ...measured, period: span(addDays(before.end, 1), end) },
@@ -2199,7 +2198,6 @@ class ElectricityContractsPanel extends HTMLElement {
         const estimated = this._dpe && this._dpe.estimated;
         const measured = this._use("heating");
         if (!estimated || !heating || !heating.measured || !measured) return measured;
-        const span = (start, end) => this._t("fromTo", { start: this._dayLabel(start), end: this._dayLabel(end) });
         return [
           { ...row(ICONS.radiator, "var(--ec-s2)", "useHeating", ["Linky", this._t("estimatedTag")], "estimated"), period: span(estimated.start, estimated.end) },
           { ...measured, period: span(addDays(estimated.end, 1), this._dpe.end) },
@@ -2213,7 +2211,6 @@ class ElectricityContractsPanel extends HTMLElement {
           const estimated = this._dpe.estimated;
           if (!estimated) return measured;
           // Before the heating statistics, the water of a measured day on average.
-          const span = (start, end) => this._t("fromTo", { start: this._dayLabel(start), end: this._dayLabel(end) });
           return [
             { ...row(ICONS.boiler, "var(--ec-s3)", "useHotWater", [named(inputs.water), this._t("estimatedTag")], "estimated"), period: span(estimated.start, estimated.end) },
             { ...measured, period: span(addDays(estimated.end, 1), this._dpe.end) },
