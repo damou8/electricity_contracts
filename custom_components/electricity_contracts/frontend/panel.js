@@ -1386,6 +1386,12 @@ function dayString(time) {
   return new Date(time).toISOString().slice(0, 10);
 }
 
+// Today in France, whatever the browser's time zone: the days of the data are
+// French days.
+function frenchToday() {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Paris" }).format(new Date());
+}
+
 function addDays(day, count) {
   return dayString(dayTime(day) + count * DAY_MS);
 }
@@ -1661,6 +1667,8 @@ class ElectricityContractsPanel extends HTMLElement {
     if (!this._entries.some((entry) => entry.entry_id === this._entryId)) {
       this._entryId = this._entries.length ? this._entries[0].entry_id : null;
       this._resetPeriod();
+      this._insights = null;
+      this._heating = null;
     }
     if (!this._entries.length && !this._error) {
       // The page stays while its source is set up again, after a restart or a
@@ -1690,7 +1698,7 @@ class ElectricityContractsPanel extends HTMLElement {
   _window() {
     const entry = this._entry;
     // A source without a meter may have no days at all: its window ends today.
-    const last = entry.last_day || dayString(Date.now());
+    const last = entry.last_day || frenchToday();
     const [year, month, day] = last.split("-").map(Number);
     if (this._year === null) {
       this._year = year;
@@ -1899,6 +1907,10 @@ class ElectricityContractsPanel extends HTMLElement {
           this._entryId = event.target.value;
           this._resetPeriod();
           this._data = null;
+          // The header shows the Tempo days left of the insights: not those of
+          // the former source while the new ones load.
+          this._insights = null;
+          this._heating = null;
           this._refreshOutlook();
           this._load();
         },
@@ -2545,7 +2557,7 @@ class ElectricityContractsPanel extends HTMLElement {
   }
 
   _contractsToday() {
-    const today = dayString(Date.now());
+    const today = frenchToday();
     const entry = this._entry;
     return entry ? entry.contracts.filter((contract) => contract.active_from && contract.active_from <= today && (!contract.active_to || contract.active_to >= today)) : [];
   }
@@ -2576,7 +2588,7 @@ class ElectricityContractsPanel extends HTMLElement {
 
   // The prices of each contract whose chip is open: every price it has had.
   _renderContractPrices() {
-    const today = dayString(Date.now());
+    const today = frenchToday();
     const inForce = this._data ? this._contractsInForce() : [];
     return this._contractsToday()
       .filter((contract) => this._contractOpen[contract.id])
@@ -3174,14 +3186,19 @@ class ElectricityContractsPanel extends HTMLElement {
       this._outlookLoaded = true;
       return;
     }
+    let outlook = null;
+    let outlookError = null;
     try {
-      this._outlook = await this._hass.callWS({ type: `${DOMAIN}/outlook`, entry_id: entry.entry_id });
-      this._outlookError = null;
+      outlook = await this._hass.callWS({ type: `${DOMAIN}/outlook`, entry_id: entry.entry_id });
     } catch (error) {
       // The rest of the page stands without it.
-      this._outlook = null;
-      this._outlookError = error.message || String(error);
+      outlookError = error.message || String(error);
     }
+    // Another source was chosen meanwhile, or the page left: its own load
+    // follows, and a timer would keep asking off the page.
+    if (!this.isConnected || !this._entry || this._entry.entry_id !== entry.entry_id) return;
+    this._outlook = outlook;
+    this._outlookError = outlookError;
     this._outlookLoaded = true;
     // Again when the price changes, and at least every half hour.
     const first = this._outlook && this._outlook.prices[0];
