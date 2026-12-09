@@ -3475,25 +3475,38 @@ class ElectricityContractsPanel extends HTMLElement {
   // The average hour of the period, with the off-peak hours of the contract in
   // force shaded behind it.
   _renderProfile() {
-    const values = this._insights.profile.map((value) => value ?? 0);
+    return this._typicalDay({
+      title: this._t("profile"),
+      profile: this._insights.profile,
+      chart: "_profileChart",
+      color: "var(--ec-money)",
+      share: this._offPeakShare(),
+      offPeak: this._offPeakRanges().length > 0,
+      info: [this._t("profileInfo", { days: this._dayCount(this._insights.days.length) })],
+      uses: this._uses("consumption", "contract"),
+    });
+  }
+
+  // The card of a typical day, in the Understand tab and in the Heating tab: the
+  // average hour of a day, as a column chart kept in `this[chart]`. `share` is
+  // the off-peak share of the consumption, or null to give the day's kWh.
+  _typicalDay({ title, profile, chart, color, share, offPeak, ...options }) {
+    const values = profile.map((value) => value ?? 0);
     const day = values.reduce((sum, value) => sum + value, 0);
     if (!(day > 0)) return null;
-    const share = this._offPeakShare();
     const peaks = this._peaks(values);
-    this._profileChart = h("div", { class: "chart" });
+    this[chart] = h("div", { class: "chart" });
     return this._card(
-      this._t("profile"),
+      title,
       [
-        share !== null
-          ? this._lead(this._share(share), `${this._t("offPeakLead")} · ${peaks}`)
-          : this._lead(this._kwh(day), `${this._t("aDay")} · ${peaks}`),
-        this._profileChart,
+        share !== null ? this._lead(this._share(share), `${this._t("offPeakLead")} · ${peaks}`) : this._lead(this._kwh(day), `${this._t("aDay")} · ${peaks}`),
+        this[chart],
         this._keys(
-          [h("span", { class: "swatch", style: { background: "var(--ec-money)" } }), this._t("hourlyKwh")],
-          this._offPeakRanges().length ? [h("span", { class: "swatch", style: { background: "var(--ec-wash)", "box-shadow": "inset 0 0 0 1px var(--ec-axis)" } }), capitalize(this._t("offPeakBand"), this._locale)] : null,
+          [h("span", { class: "swatch", style: { background: color } }), this._t("hourlyKwh")],
+          offPeak ? [h("span", { class: "swatch", style: { background: "var(--ec-wash)", "box-shadow": "inset 0 0 0 1px var(--ec-axis)" } }), capitalize(this._t("offPeakBand"), this._locale)] : null,
         ),
       ],
-      { info: [this._t("profileInfo", { days: this._dayCount(this._insights.days.length) })], uses: this._uses("consumption", "contract") },
+      options,
     );
   }
 
@@ -3798,17 +3811,23 @@ class ElectricityContractsPanel extends HTMLElement {
 
   // Consumption and weather ------------------------------------------------------
 
+  // The weather card when there is nothing to draw: no outdoor temperature to
+  // set up, or no day yet; null otherwise.
+  _emptyWeather(weather, hasOutdoor) {
+    if (!hasOutdoor || !weather) return this._card(this._t("weather"), [h("p", { class: "message" }, this._t("weatherSetup")), this._optionsLink()]);
+    if (!weather.days) return this._card(this._t("weather"), h("p", { class: "message" }, this._t("weatherNoData")));
+    return null;
+  }
+
+  // The link to the options of the integration.
+  _optionsLink() {
+    return h("a", { class: "toggle", href: `/config/integrations/integration/${DOMAIN}` }, this._t("weatherOpen"));
+  }
+
   _renderWeather() {
     const weather = this._insights.weather;
-    if (!weather) {
-      return this._card(this._t("weather"), [
-        h("p", { class: "message" }, this._t("weatherSetup")),
-        h("a", { class: "toggle", href: `/config/integrations/integration/${DOMAIN}` }, this._t("weatherOpen")),
-      ]);
-    }
-    if (!weather.days) {
-      return this._card(this._t("weather"), h("p", { class: "message" }, this._t("weatherNoData")));
-    }
+    const empty = this._emptyWeather(weather, true);
+    if (empty) return empty;
     const base = `${this._number(weather.base)} °C`;
     const heating = weather.slope !== null && weather.slope > 0;
     this._weatherChart = h("div", { class: "chart" });
@@ -5147,47 +5166,30 @@ class ElectricityContractsPanel extends HTMLElement {
 
   _renderHeatingProfile(heating) {
     if (!heating.profile) return null;
-    const values = heating.profile.map((value) => value ?? 0);
-    const day = values.reduce((sum, value) => sum + value, 0);
-    if (!(day > 0)) return null;
-    const peaks = this._peaks(values);
     const tranches = Object.entries(heating.tranches || {});
     const energy = tranches.reduce((sum, [, item]) => sum + item.energy, 0);
     const offPeak =
       !heating.gas && energy > 0 ? tranches.filter(([tranche]) => tranche === "hc" || tranche.endsWith("_hc")).reduce((sum, [, item]) => sum + item.energy, 0) / energy : null;
-    this._heatingProfileChart = h("div", { class: "chart" });
     const hourly = heating.days.filter((item) => item.heating > 0).length;
-    return this._card(
-      this._t("heatingProfile"),
-      [
-        offPeak !== null ? this._lead(this._share(offPeak), `${this._t("offPeakLead")} · ${peaks}`) : this._lead(this._kwh(day), `${this._t("aDay")} · ${peaks}`),
-        this._heatingProfileChart,
-        this._keys(
-          [h("span", { class: "swatch", style: { background: "var(--ec-s2)" } }), this._t("hourlyKwh")],
-          !heating.gas && this._offPeakRanges().length ? [h("span", { class: "swatch", style: { background: "var(--ec-wash)", "box-shadow": "inset 0 0 0 1px var(--ec-axis)" } }), capitalize(this._t("offPeakBand"), this._locale)] : null,
-        ),
-      ],
-      {
-        info: [this._t("heatingProfileInfo", { days: this._dayCount(hourly) }), this._waterNote(heating)],
-        uses: this._uses("heating", "water", heating.gas ? null : "contract"),
-        hint: this._heatingHints(heating, "water"),
-      },
-    );
+    return this._typicalDay({
+      title: this._t("heatingProfile"),
+      profile: heating.profile,
+      chart: "_heatingProfileChart",
+      color: "var(--ec-s2)",
+      share: offPeak,
+      offPeak: !heating.gas && this._offPeakRanges().length > 0,
+      info: [this._t("heatingProfileInfo", { days: this._dayCount(hourly) }), this._waterNote(heating)],
+      uses: this._uses("heating", "water", heating.gas ? null : "contract"),
+      hint: this._heatingHints(heating, "water"),
+    });
   }
 
   // The weather in the Heating tab: the heating statistics against the outdoor
   // temperature, or the whole consumption when there are none.
   _renderHeatingWeather(heating) {
     const weather = heating.weather;
-    if (!heating.has_outdoor || !weather) {
-      return this._card(this._t("weather"), [
-        h("p", { class: "message" }, this._t("weatherSetup")),
-        h("a", { class: "toggle", href: `/config/integrations/integration/${DOMAIN}` }, this._t("weatherOpen")),
-      ]);
-    }
-    if (!weather.days) {
-      return this._card(this._t("weather"), h("p", { class: "message" }, this._t("weatherNoData")));
-    }
+    const empty = this._emptyWeather(weather, heating.has_outdoor);
+    if (empty) return empty;
     const days = heating.measured
       ? heating.days.map((day) => ({ date: day.date, color: day.color, temperature: day.temperature, energy: day.heating + (heating.water_split && !heating.water_measured ? day.water : 0) }))
       : (this._insights && this._insights.days) || [];
@@ -5252,7 +5254,7 @@ class ElectricityContractsPanel extends HTMLElement {
   _renderSimulator(heating) {
     const sim = heating.simulator;
     const title = this._t("simulator");
-    const options = h("a", { class: "toggle", href: `/config/integrations/integration/${DOMAIN}` }, this._t("weatherOpen"));
+    const options = this._optionsLink();
     let message = null;
     if (!heating.has_outdoor || !heating.weather) message = [this._t("weatherSetup"), options];
     else if (!heating.has_indoor) message = [this._t("simNoIndoor"), options];
