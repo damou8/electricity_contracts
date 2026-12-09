@@ -24,7 +24,7 @@
     "elec_tariffs"
   ],
   "requirements": [
-    "elec-tariffs==0.4.1"
+    "elec-tariffs==0.5.0"
   ],
   "version": "0.0.0"
 }
