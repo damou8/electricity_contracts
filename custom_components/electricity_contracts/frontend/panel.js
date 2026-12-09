@@ -212,6 +212,7 @@ const STRINGS = {
     hidePrices: "Hide the prices",
     unit: "€/kWh",
     noContractInForce: "Set when your contract started (in the contract's settings) to see what you paid.",
+    contractInForceNoPrice: "{name} has no price yet. Add its prices to see what you paid.",
     ofWhichSubscription: "of which {amount} of subscription",
     offPeakShare: "Off-peak hours",
     rolling: "12 months",
@@ -277,7 +278,7 @@ const STRINGS = {
     expectedPerMonth: "expected · {amount} a month",
     spent: "spent",
     seasonSpent: "{spent} spent up to {day} ({energy}).",
-    seasonNotStarted: "No day of the season is known yet.",
+    seasonNotStarted: "The season has no data yet.",
     seasonExpected: "{expected} expected by 31 August ({energy}).",
     redLeft: "Red left",
     whiteLeft: "White left",
@@ -549,6 +550,7 @@ const STRINGS = {
     hidePrices: "Masquer les prix",
     unit: "€/kWh",
     noContractInForce: "Indiquez le début de votre contrat (dans les réglages du contrat) pour voir ce que vous avez payé.",
+    contractInForceNoPrice: "{name} n'a pas encore de prix. Ajoutez ses prix pour voir ce que vous avez payé.",
     ofWhichSubscription: "dont {amount} d'abonnement",
     offPeakShare: "Heures creuses",
     rolling: "12 mois",
@@ -614,7 +616,7 @@ const STRINGS = {
     expectedPerMonth: "prévus · {amount} par mois",
     spent: "dépensés",
     seasonSpent: "{spent} dépensés jusqu'au {day} ({energy}).",
-    seasonNotStarted: "Aucun jour de la saison n'est encore connu.",
+    seasonNotStarted: "La saison n'a pas encore de données.",
     seasonExpected: "{expected} prévus d'ici au 31 août ({energy}).",
     redLeft: "Rouges restants",
     whiteLeft: "Blancs restants",
@@ -2372,11 +2374,17 @@ class ElectricityContractsPanel extends HTMLElement {
       return [h("section", { class: "card message" }, this._t("noMeter"))];
     }
     if (!this._data.actual) {
-      return [h("section", { class: "card message" }, this._t("noContractInForce"))];
+      return [h("section", { class: "card message" }, this._noActual())];
     }
     // Before the first costed hour, only the kWh.
     if (!this._costed()) return [this._renderEvolution()];
     return [this._renderKpis(), this._renderEvolution()];
+  }
+
+  // Why there's no actual cost: no contract in force, or one without a price yet.
+  _noActual() {
+    const waiting = this._entry.contracts.find((contract) => contract.active_from && !contract.costed);
+    return waiting ? this._t("contractInForceNoPrice", { name: waiting.name }) : this._t("noContractInForce");
   }
 
   _renderUnderstand() {
@@ -2388,7 +2396,7 @@ class ElectricityContractsPanel extends HTMLElement {
       return [this._renderCalendar()];
     }
     if (!insights || !insights.days.length) {
-      return [h("section", { class: "card message" }, this._t(this._data.actual ? "noData" : "noContractInForce"))];
+      return [h("section", { class: "card message" }, this._data.actual ? this._t("noData") : this._noActual())];
     }
     // Cards go in pairs; one alone takes the whole row.
     const duo = (...cards) => {

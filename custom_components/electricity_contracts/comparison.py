@@ -125,6 +125,8 @@ def _commit_future(hass: HomeAssistant) -> asyncio.Future[None]:
     an import of statistics for example.
     """
     future: asyncio.Future[None] = hass.loop.create_future()
+    # The task the recorder's own async_get_commit_future queues: it runs once
+    # the recorder has committed what came before.
     get_instance(hass).queue_task(SynchronizeTask(future))
     return future
 
