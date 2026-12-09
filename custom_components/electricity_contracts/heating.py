@@ -407,6 +407,16 @@ def counted_days(
     return {day: temperature for day, temperature in outdoor.items() if day in house}
 
 
+def _heating_by_day(
+    weather: dict[str, Any], temperatures: dict[date, float]
+) -> dict[date, float]:
+    """Return the heating the fit gives each day, from its outdoor mean."""
+    return {
+        day: line_heating(weather, weather["base"] - temperature)
+        for day, temperature in temperatures.items()
+    }
+
+
 def _estimated(
     weather: dict[str, Any], outdoor: dict[date, float], house: dict[date, _Day]
 ) -> dict[str, Any]:
@@ -416,10 +426,7 @@ def _estimated(
     price are those of the same days.
     """
     counted = counted_days(outdoor, house)
-    energy = sum(
-        line_heating(weather, weather["base"] - temperature)
-        for temperature in counted.values()
-    )
+    energy = sum(_heating_by_day(weather, counted).values())
     house_energy = sum(house[day].energy for day in counted)
     house_cost = sum(house[day].cost for day in counted)
     price = house_cost / house_energy if house_energy > 0 else None
@@ -932,10 +939,7 @@ async def async_linky_heating(
     }
     if not counted:
         return None
-    days = {
-        day: line_heating(weather, weather["base"] - value)
-        for day, value in counted.items()
-    }
+    days = _heating_by_day(weather, counted)
     return {
         "start": min(counted).isoformat(),
         "end": (end_day - timedelta(days=1)).isoformat(),
