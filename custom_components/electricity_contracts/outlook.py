@@ -290,7 +290,12 @@ async def _async_season(
     return {
         "start": first_day.isoformat(),
         "end": last_day.isoformat(),
-        "until": (spent_end - _HOUR).astimezone(FRANCE_TIME_ZONE).date().isoformat(),
+        # None until the season has an hour: not the last day of the one before.
+        "until": (
+            (spent_end - _HOUR).astimezone(FRANCE_TIME_ZONE).date().isoformat()
+            if spent_end > season_start
+            else None
+        ),
         "complete": spent_start == season_start,
         "spent": {
             "cost": round(spent_cost, 2),

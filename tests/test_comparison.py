@@ -28,6 +28,7 @@ from custom_components.electricity_contracts.comparison import (
 )
 from custom_components.electricity_contracts.const import (
     DOMAIN,
+    PRICING_MANUAL,
     SERVICE_COMPARE,
 )
 
@@ -413,3 +414,22 @@ def test_day_accepts_the_bounds(day: str) -> None:
 def test_day_refuses_what_is_out_of_bounds(day: str) -> None:
     with pytest.raises(vol.Invalid):
         DAY(day)
+
+
+@pytest.mark.usefixtures("statistic", "sources")
+async def test_contract_in_force_without_prices_leaves_the_others(
+    hass: HomeAssistant,
+) -> None:
+    # The contract in force has no price yet: nothing of it is costed.
+    offer = contract_subentry(
+        "Offer",
+        uid="offer001",
+        kind=ContractKind.BASE,
+        pricing=PRICING_MANUAL,
+        active_from="2024-01-01",
+    )
+    entry = await setup_entry(hass, make_entry([offer, BASE_CONTRACT]))
+    response = await compare(hass, entry, "2026-03-01", "2026-03-02")
+    assert [item["name"] for item in response["contracts"]] == ["Base"]
+    assert response["contracts"][0]["energy"] > 0
+    assert response["actual"] is None
