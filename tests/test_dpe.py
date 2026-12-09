@@ -96,7 +96,7 @@ def test_electric_heating_and_measured_water() -> None:
     assert label["energy"] == 174
     # 6 800 x 0.079 + 1 900 x 0.065 + 458 x 0.064, over 100 m².
     assert label["climate"] == 6.9
-    assert label["classes"] == {"energy": "C", "label": "C"}
+    assert label["classes"] == {"energy": "C", "climate": "B", "label": "C"}
     assert label["missing"] is None
 
 
@@ -131,7 +131,7 @@ def test_gas_heating_with_a_hot_water_share() -> None:
     assert rows["water"]["primary"] == pytest.approx(total * 0.15 * 1.9, abs=0.1)
     # 16 225 kWhEP and 2 675 kg of CO₂ over 100 m².
     assert (label["energy"], label["climate"]) == (162, 26.8)
-    assert label["classes"] == {"energy": "C", "label": "C"}
+    assert label["classes"] == {"energy": "C", "climate": "C", "label": "C"}
 
 
 def test_the_climate_can_set_the_class() -> None:
@@ -142,7 +142,7 @@ def test_the_climate_can_set_the_class() -> None:
     )
     assert label["energy"] == 144
     assert label["climate"] == 30.2
-    assert label["classes"] == {"energy": "C", "label": "D"}
+    assert label["classes"] == {"energy": "C", "climate": "D", "label": "D"}
 
 
 def test_hot_water_inside_the_heating_untold() -> None:

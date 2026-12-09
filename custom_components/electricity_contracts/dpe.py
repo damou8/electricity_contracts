@@ -284,6 +284,7 @@ def dpe_label(
     return {
         "classes": {
             "energy": energy_class,
+            "climate": climate_class,
             # The worse of the two.
             "label": max(energy_class, climate_class),
         },
