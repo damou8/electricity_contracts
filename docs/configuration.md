@@ -19,7 +19,7 @@ Vous pouvez la changer plus tard avec **Reconfigurer**, par exemple après un ch
 | Champ | Signification |
 | --- | --- |
 | Type de contrat | Base (un seul prix), heures pleines – heures creuses (deux prix selon l'heure) ou Tempo (six prix selon l'heure et la couleur du jour). |
-| Prix | Les **tarifs réglementés**, téléchargés avec leur historique et suivis à chaque hausse. **Mes propres prix**, saisis par périodes. Ou le **prix d'un capteur**, lu heure par heure (voir plus bas). |
+| Prix | Les **tarifs réglementés**, téléchargés avec leur historique et suivis à chaque changement. **Mes propres prix**, saisis par périodes. Ou le **prix d'un capteur**, lu heure par heure (voir plus bas). |
 | Puissance souscrite | Écrite sur votre facture ; 6 kVA par défaut. Elle est refusée si ce type de contrat n'a pas de tarif réglementé à cette puissance. |
 | Nom | Proposé d'après le type et la puissance, modifiable. Deux contrats d'électricité ne peuvent pas porter le même nom. |
 | Heures creuses | Pour HP/HC : 22 h – 6 h, 23 h – 7 h, 22 h 30 – 6 h 30, ou **Autres plages…** pour saisir les vôtres, une par case, à l'heure ou à la demi-heure (`01:00-07:00`, `12:30-14:30`). Elles figurent sur votre facture et dans votre espace Enedis. |
