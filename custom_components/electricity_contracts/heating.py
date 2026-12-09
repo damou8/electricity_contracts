@@ -779,8 +779,8 @@ async def async_heating(
     wholly before them has no measured day. `unestimated` gives the days before
     that have no outdoor temperature.
     """
-    first, last = heating_window(entry, start, end)
-    stop = max(first, last)
+    # heating_window keeps the end at or after the start.
+    first, stop = heating_window(entry, start, end)
     heaters = await async_heaters_start(entry)
     coordinator = entry.runtime_data
     electric = (

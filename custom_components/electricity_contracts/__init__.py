@@ -137,7 +137,6 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
             contracts=selected,
             start=day_start(start),
             end=day_start(end + timedelta(days=1)),
-            details=True,
         )
         return comparison_response(comparison)
 

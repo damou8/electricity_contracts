@@ -366,7 +366,8 @@ class StatisticsWriter:
                 _cost_all,
                 contract_inputs,
                 source_rows,
-                dict(calendar),
+                # The coordinator's copy: nothing changes it while it is costed.
+                calendar,
                 ACTUAL in series,
             )
         )
