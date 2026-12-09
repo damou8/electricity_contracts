@@ -106,6 +106,7 @@ from .const import (
     SUBENTRY_CONTRACT,
     SUBENTRY_GAS_CONTRACT,
 )
+from .costing import last_rows_daily
 from .data import (
     contracts,
     format_time_range,
@@ -115,9 +116,6 @@ from .data import (
 )
 
 _LOGGER = logging.getLogger(__name__)
-
-# Rows at least 23 hours apart (a day, or a day when the clocks change).
-_DAILY_SECONDS = 23 * 3600
 
 # Left empty, the source has no meter: prices, Tempo and heating only.
 STATISTIC_SCHEMA = vol.Schema({vol.Optional(CONF_STATISTIC_ID): StatisticSelector()})
@@ -408,11 +406,7 @@ async def async_validate_statistic(
     rows = last.get(statistic_id)
     if not rows:
         raise InvalidStatisticError(reason="statistic_no_data")
-    if (
-        not daily
-        and len(rows) == 2  # noqa: PLR2004
-        and rows[0]["start"] - rows[1]["start"] >= _DAILY_SECONDS
-    ):
+    if not daily and last_rows_daily([row["start"] for row in rows]):
         # Only daily values: they can't be split between off-peak and peak hours.
         raise InvalidStatisticError(reason="statistic_daily")
     return meta["name"] or statistic_id

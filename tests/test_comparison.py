@@ -156,8 +156,13 @@ async def test_compare_action(hass: HomeAssistant) -> None:
     assert tempo["total_cost"] == pytest.approx(
         tempo["variable_cost"] + tempo["fixed_cost"], abs=0.01
     )
+    # The action's answer gives the price of a kWh, as the docs say.
+    assert tempo["average_price"] == pytest.approx(
+        tempo["total_cost"] / tempo["energy"], abs=1e-3
+    )
     assert response["best"] in {"Tempo", "Base"}
     assert response["actual"]["energy"] == pytest.approx(23.5)
+    assert response["actual"]["average_price"] is not None
     assert response["saving"] is not None
 
     only_base: Any = await hass.services.async_call(

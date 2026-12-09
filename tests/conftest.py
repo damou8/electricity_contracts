@@ -190,6 +190,7 @@ async def add_statistic(
     wh: float = 500.0,
     values: list[float] | None = None,
     step: timedelta = timedelta(hours=1),
+    start: datetime = FIRST_HOUR,
 ) -> None:
     """Import an hourly statistic like the Linky app does.
 
@@ -211,9 +212,7 @@ async def add_statistic(
     rows: list[StatisticData] = []
     for hour, value in enumerate(consumed, start=first):
         total += value
-        rows.append(
-            StatisticData(start=FIRST_HOUR + step * hour, state=value, sum=total)
-        )
+        rows.append(StatisticData(start=start + step * hour, state=value, sum=total))
     async_add_external_statistics(hass, metadata, rows)
     await async_wait_recording_done(hass)
 

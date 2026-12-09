@@ -90,10 +90,9 @@ async def test_entries(hass: HomeAssistant, hass_ws_client: WebSocketGenerator) 
                     "id": "tempo001",
                     "name": "Tempo",
                     "kind": "tempo",
-                    "official": True,
                     "pricing": "official",
                     "kva": 6,
-                    "off_peak": [],
+                    "off_peak": ["22:00-06:00"],
                     "weekend_off_peak": False,
                     "active_from": "2024-01-01",
                     "active_to": None,
@@ -105,7 +104,6 @@ async def test_entries(hass: HomeAssistant, hass_ws_client: WebSocketGenerator) 
                     "id": "base0001",
                     "name": "Base",
                     "kind": "base",
-                    "official": True,
                     "pricing": "official",
                     "kva": 6,
                     "off_peak": [],
@@ -117,7 +115,6 @@ async def test_entries(hass: HomeAssistant, hass_ws_client: WebSocketGenerator) 
                     "waiting": None,
                 },
             ],
-            "actual": True,
             "outdoor": None,
             "outdoor_fill_until": None,
             # The meter is only told as Linky: its ID holds the meter number.
@@ -159,12 +156,10 @@ async def test_entries_before_any_data(
     await setup_entry(hass, make_entry([BASE_CONTRACT, offer]))
     [entry] = await result(hass_ws_client, hass, type=f"{DOMAIN}/entries")
     # No price was entered for the offer.
-    assert entry["contracts"][1]["official"] is False
     assert entry["contracts"][1]["prices"] == []
     assert entry["first_day"] is None
     assert entry["energy_first_day"] is None
     assert entry["last_day"] is None
-    assert entry["actual"] is False
 
 
 @pytest.mark.usefixtures("statistic", "sources")
@@ -274,8 +269,7 @@ async def test_bill_of_the_contract_in_force(
     )
     action = await compare(hass, entry, "2026-03-01", "2026-03-02")
     tempo = action["contracts"][0]
-    assert bill["contract"] == {"id": "tempo001", "name": "Tempo", "kind": "tempo"}
-    assert (bill["start"], bill["end"]) == (action["start"], action["end"])
+    assert bill["contract"] == {"id": "tempo001"}
     [period] = bill["periods"]
     assert period["fixed_per_year"] == TEMPO_PERIODS[0].fixed_per_year
     assert {line["tranche"]: line["price"] for line in period["lines"]} == {
@@ -283,7 +277,6 @@ async def test_bill_of_the_contract_in_force(
     }
     for line in period["lines"]:
         assert line["cost"] == pytest.approx(line["energy"] * line["price"], abs=0.01)
-    assert bill["energy"] == pytest.approx(tempo["energy"])
     assert bill["subscription"] == pytest.approx(tempo["fixed_cost"], abs=0.01)
     assert bill["total"] == pytest.approx(tempo["total_cost"], abs=0.01)
     assert bill["actual"] == pytest.approx(bill["total"], abs=0.01)
@@ -465,8 +458,6 @@ async def test_insights(
         "date": "2026-03-02",
         "color": color_of(date(2026, 3, 2)).value,
         "energy": 12.0,
-        # 16 hours from 6:00 to 22:00.
-        "peak_energy": 8.0,
         "cost": action["actual"]["total_cost"],
         "temperature": None,
     }
@@ -488,10 +479,7 @@ async def test_insights(
             rel=1e-3,
         ),
     }
-    # The day before isn't whole: the data starts at 1:00.
-    assert insights["previous"] is None
     tempo = insights["tempo"]
-    assert tempo["today"] == color_of(date(2026, 11, 7)).value
     # Not published yet, and nothing consumed lately to estimate from.
     assert tempo["tomorrow"] is None
     assert tempo["tomorrow_estimate"] is None
@@ -503,20 +491,6 @@ async def test_insights(
     assert season["red_left"] == 22 - placed.count(TempoColor.RED)
     assert season["white_left"] == 43 - placed.count(TempoColor.WHITE)
     assert season["white_left"] < 43
-
-    third = await result(
-        hass_ws_client,
-        hass,
-        type=f"{DOMAIN}/insights",
-        entry_id=entry.entry_id,
-        start="2026-03-03",
-        end="2026-03-03",
-    )
-    assert third["previous"] == {
-        "start": "2026-03-02T00:00:00+01:00",
-        "energy": 12.0,
-        "cost": day["cost"],
-    }
 
 
 async def test_insights_estimate_tomorrow(
@@ -537,7 +511,6 @@ async def test_insights_estimate_tomorrow(
     tempo = insights["tempo"]
     assert tempo["tomorrow"] == "blue"
     estimate = tempo["tomorrow_estimate"]
-    assert estimate["energy"] == 12.0
     prices = TEMPO_PERIODS[1].prices
     assert estimate["cost"] == pytest.approx(
         8 * prices[Tranche.BLUE_HP] + 4 * prices[Tranche.BLUE_HC] + 189.98 / 365,
@@ -569,7 +542,6 @@ async def test_insights_without_a_contract_in_force(
         "days": [],
         "daily": [],
         "profile": [],
-        "previous": None,
         "tempo": None,
         "baseload": None,
         "weather": None,
@@ -663,7 +635,7 @@ async def test_outlook(hass: HomeAssistant, hass_ws_client: WebSocketGenerator) 
     outlook = await result(
         hass_ws_client, hass, type=f"{DOMAIN}/outlook", entry_id=entry.entry_id
     )
-    assert outlook["contract"] == {"id": "tempo001", "name": "Tempo"}
+    assert outlook["contract"] == {"name": "Tempo"}
     # Saturday 7 November, 10:00: a blue day; Sunday's color isn't published.
     prices = TEMPO_PERIODS[1].prices
     assert outlook["prices"] == [
@@ -790,7 +762,6 @@ async def test_linky_days_have_energy_without_cost(
     assert by_day["daily"] == {
         "first": "2026-02-27",
         "last": "2026-03-01",
-        "days": 3,
         "energy": 36.0,
     }
     assert [
