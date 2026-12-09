@@ -2873,6 +2873,22 @@ class ElectricityContractsPanel extends HTMLElement {
     return { items: this._data.series, monthly: this._data.group_by === "month" };
   }
 
+  // The horizontal grid of a chart, a label at the left of each tick; the line of the zero is darker unless `zero` is false.
+  _yAxis(parent, ticks, labels, y, { left, right, gap, zero = true }) {
+    ticks.forEach((tick, index) => {
+      parent.append(
+        s("line", { x1: left, x2: right, y1: y(tick), y2: y(tick), style: { stroke: zero && tick === 0 ? "var(--ec-axis)" : "var(--ec-grid)", "stroke-width": "1px" } }),
+        s("text", { x: left - gap, y: y(tick), "text-anchor": "end", "dominant-baseline": "middle" }, labels[index]),
+      );
+    });
+  }
+
+  // Tick labels in kWh: a whole tick without decimals, the others with one, or two on a fine scale.
+  _wholeOrDecimal(ticks) {
+    const step = ticks[1] - ticks[0];
+    return ticks.map((tick) => this._number(tick, Number.isInteger(tick) ? 0 : step < 0.1 ? 2 : 1));
+  }
+
   _frame(container, values, zero, axis = (value, digits) => this._money(value, digits), buckets = this._periodBuckets()) {
     const width = Math.max(container.clientWidth || 320, 240);
     const height = width < 500 ? 220 : 260;
@@ -2898,18 +2914,7 @@ class ElectricityContractsPanel extends HTMLElement {
     const x = (index) => margin.left + band * (index + 0.5);
     const root = s("svg", { width, height, viewBox: `0 0 ${width} ${height}`, role: "img" });
     const grid = s("g");
-    ticks.forEach((tick, index) => {
-      grid.append(
-        s("line", {
-          x1: margin.left,
-          x2: width - margin.right,
-          y1: y(tick),
-          y2: y(tick),
-          style: { stroke: tick === 0 ? "var(--ec-axis)" : "var(--ec-grid)", "stroke-width": "1px" },
-        }),
-        s("text", { x: margin.left - 8, y: y(tick), "text-anchor": "end", "dominant-baseline": "middle" }, labels[index]),
-      );
-    });
+    this._yAxis(grid, ticks, labels, y, { left: margin.left, right: width - margin.right, gap: 8 });
     const step = Math.max(1, Math.ceil((monthly ? 34 : 26) / band));
     items.forEach((bucket, index) => {
       if (index % step !== 0) return;
@@ -3454,12 +3459,7 @@ class ElectricityContractsPanel extends HTMLElement {
     const plot = height - top - bottom;
     const y = (value) => top + plot - ((value - low) / (high - low || 1)) * plot;
     const root = s("svg", { width, height, viewBox: `0 0 ${width} ${height}`, role: "img", "aria-label": this._t("temperatureStrip") });
-    for (const tick of ticks) {
-      root.append(
-        s("line", { x1: margin.left, x2: width - margin.right, y1: y(tick), y2: y(tick), style: { stroke: "var(--ec-grid)", "stroke-width": "1px" } }),
-        s("text", { x: margin.left - 8, y: y(tick), "text-anchor": "end", "dominant-baseline": "middle" }, `${this._number(tick)} °C`),
-      );
-    }
+    this._yAxis(root, ticks, ticks.map((tick) => `${this._number(tick)} °C`), y, { left: margin.left, right: width - margin.right, gap: 8, zero: false });
     let path = "";
     let drawing = false;
     temperatures.forEach((value, index) => {
@@ -3546,8 +3546,7 @@ class ElectricityContractsPanel extends HTMLElement {
     const height = 200;
     const ticks = niceTicks(0, Math.max(...values, 0.01), 3);
     const high = ticks[ticks.length - 1];
-    const tickStep = ticks[1] - ticks[0];
-    const labels = ticks.map((tick) => this._number(tick, Number.isInteger(tick) ? 0 : tickStep < 0.1 ? 2 : 1));
+    const labels = this._wholeOrDecimal(ticks);
     const margin = { top: 22, right: 4, bottom: 24, left: Math.max(...labels.map((label) => label.length)) * 7 + 10 };
     const plotWidth = width - margin.left - margin.right;
     const plotHeight = height - margin.top - margin.bottom;
@@ -3565,12 +3564,7 @@ class ElectricityContractsPanel extends HTMLElement {
       const label = span >= long.length * 6.5 + 8 ? long : span >= short.length * 6.5 + 4 ? short : null;
       if (label) root.append(s("text", { x: at(start) + span / 2, y: margin.top - 8, "text-anchor": "middle" }, label));
     }
-    ticks.forEach((tick, index) => {
-      root.append(
-        s("line", { x1: margin.left, x2: width - margin.right, y1: y(tick), y2: y(tick), style: { stroke: tick === 0 ? "var(--ec-axis)" : "var(--ec-grid)", "stroke-width": "1px" } }),
-        s("text", { x: margin.left - 6, y: y(tick), "text-anchor": "end", "dominant-baseline": "middle" }, labels[index]),
-      );
-    });
+    this._yAxis(root, ticks, labels, y, { left: margin.left, right: width - margin.right, gap: 6 });
     const bar = Math.max(2, Math.min(16, band * 0.65));
     const every = band * 3 >= 48 ? 3 : 6;
     values.forEach((value, hour) => {
@@ -3770,12 +3764,7 @@ class ElectricityContractsPanel extends HTMLElement {
     const at = (index) => margin.left + band * index;
     const y = (value) => margin.top + plotHeight - (Math.min(value, high) / high) * plotHeight;
     const root = s("svg", { width, height, viewBox: `0 0 ${width} ${height}`, role: "img", "aria-label": this._t("baseload") });
-    ticks.forEach((tick, index) => {
-      root.append(
-        s("line", { x1: margin.left, x2: width - margin.right, y1: y(tick), y2: y(tick), style: { stroke: tick === 0 ? "var(--ec-axis)" : "var(--ec-grid)", "stroke-width": "1px" } }),
-        s("text", { x: margin.left - 6, y: y(tick), "text-anchor": "end", "dominant-baseline": "middle" }, labels[index]),
-      );
-    });
+    this._yAxis(root, ticks, labels, y, { left: margin.left, right: width - margin.right, gap: 6 });
     const bar = Math.max(2, Math.min(14, band * 0.6));
     let cut = null;
     nights.forEach((night, index) => {
@@ -3879,8 +3868,7 @@ class ElectricityContractsPanel extends HTMLElement {
     const temperatures = points.map((point) => point.temperature);
     const xTicks = niceTicks(Math.min(...temperatures), Math.max(...temperatures), width < 500 ? 4 : 6);
     const yTicks = niceTicks(0, Math.max(...points.map((point) => point.energy), 0.01), 4);
-    const yStep = yTicks[1] - yTicks[0];
-    const yLabels = yTicks.map((tick) => this._number(tick, Number.isInteger(tick) ? 0 : yStep < 0.1 ? 2 : 1));
+    const yLabels = this._wholeOrDecimal(yTicks);
     const margin = { top: 24, right: 18, bottom: 24, left: Math.max(...yLabels.map((label) => label.length)) * 7 + 12 };
     const low = xTicks[0];
     const high = xTicks[xTicks.length - 1];
@@ -3892,12 +3880,7 @@ class ElectricityContractsPanel extends HTMLElement {
     const root = s("svg", { width, height, viewBox: `0 0 ${width} ${height}`, role: "img", "aria-label": this._t("weather") });
     const clip = `ec-clip-${(this._patterns = (this._patterns || 0) + 1)}`;
     root.append(s("defs", {}, s("clipPath", { id: clip }, s("rect", { x: margin.left, y: margin.top, width: plotWidth, height: plotHeight }))));
-    yTicks.forEach((tick, index) => {
-      root.append(
-        s("line", { x1: margin.left, x2: width - margin.right, y1: y(tick), y2: y(tick), style: { stroke: tick === 0 ? "var(--ec-axis)" : "var(--ec-grid)", "stroke-width": "1px" } }),
-        s("text", { x: margin.left - 8, y: y(tick), "text-anchor": "end", "dominant-baseline": "middle" }, yLabels[index]),
-      );
-    });
+    this._yAxis(root, yTicks, yLabels, y, { left: margin.left, right: width - margin.right, gap: 8 });
     root.append(s("text", { x: margin.left, y: 12 }, this._t("kwhPerDay")));
     xTicks.forEach((tick, index) => {
       root.append(s("text", { x: x(tick), y: height - 6, "text-anchor": "middle" }, index === xTicks.length - 1 ? `${this._number(tick)} °C` : this._number(tick)));
