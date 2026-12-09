@@ -841,8 +841,8 @@ const STYLE = `
 @media (max-width: 600px) {
   .toolbar:has(.contract-chips > *) { flex-wrap: wrap; height: auto; min-height: var(--header-height, 56px); padding-bottom: 8px; row-gap: 0; }
   .toolbar:has(.contract-chips > *) h1 { flex: 1 1 calc(100% - 64px); line-height: var(--header-height, 56px); }
-  .toolbar .contract-chips { max-width: none; flex: 1 1 auto; margin-left: 8px; }
-  .toolbar select { max-width: 45%; }
+  .toolbar .contract-chips { max-width: 60%; flex: 0 1 auto; margin-left: 8px; }
+  .toolbar:has(.contract-chips > *) select { flex: 1 1 0; min-width: 0; max-width: none; }
 }
 .facts { margin: -4px 0 8px; }
 main {
