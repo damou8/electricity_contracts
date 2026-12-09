@@ -429,7 +429,7 @@
     },
     "pricing": {
       "options": {
-        "official": "Tarifs réglementés : mis à jour tout seuls à chaque hausse",
+        "official": "Tarifs réglementés : mis à jour tout seuls à chaque changement",
         "manual": "Mes propres prix : une offre de marché, dont vous saisissez les prix",
         "entity": "Prix d'un capteur : un prix du kWh qui change, lu heure par heure"
       }

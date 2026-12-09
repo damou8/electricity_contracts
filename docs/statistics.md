@@ -10,12 +10,14 @@ Pour chaque contrat, l'intégration écrit des statistiques horaires :
 | --- | --- |
 | `<contrat> énergie <tranche>` | kWh consommés dans chaque tranche (Bleu HC, Rouge HP, HP…). |
 | `<contrat> coût <tranche>` | Coût de cette énergie. |
+| `<contrat> énergie totale` | kWh de toutes les tranches. |
 | `<contrat> abonnement` | Part fixe annuelle, répartie sur chaque heure de l'année. |
 | `<contrat> coût total` | Énergie et abonnement. |
 
-Si au moins un contrat a une période de vigueur, deux statistiques suivent votre contrat réel jour par jour :
+Si au moins un contrat a une période d'activité, trois statistiques suivent votre contrat réel jour par jour :
 - **Coût réel** : la part variable ;
-- **Abonnement réel** : la part fixe.
+- **Abonnement réel** : la part fixe ;
+- **Énergie réelle** : les kWh comptés dans le coût réel.
 
 Elles commencent à la première heure de consommation et suivent la source au fil des imports. Les noms sont dans la langue du serveur.
 
@@ -49,7 +51,7 @@ Les statistiques ne font que s'allonger, heure par heure. Celles d'un contrat so
 - ses réglages ou ses prix changent ;
 - un nouveau tarif réglementé est publié.
 
-Le coût réel est recalculé quand une période de vigueur change. Tout est recalculé quand :
+Le coût réel est recalculé quand une période d'activité change. Tout est recalculé quand :
 - la source change ;
 - l'App Linky réimporte un historique différent.
 
@@ -110,12 +112,14 @@ The action `electricity_contracts.compare` (`config_entry_id`, `start`, `end`, o
 For each contract the integration writes hourly statistics:
 - `<contract> energy <tranche>` (kWh);
 - `<contract> cost <tranche>`;
+- `<contract> total energy`: the kWh of all tranches;
 - `<contract> subscription`: the yearly fixed part spread over every hour of the year;
 - `<contract> total cost`.
 
-If at least one contract has an activity period, two statistics follow your actual contract day by day:
+If at least one contract has days in force, three statistics follow your actual contract day by day:
 - **Actual cost**: the variable part;
-- **Actual subscription**: the fixed part.
+- **Actual subscription**: the fixed part;
+- **Actual energy**: the kWh counted in the actual cost.
 
 Names follow the server language.
 
@@ -125,7 +129,7 @@ Names follow the server language.
   - its settings or prices change;
   - a new regulated price is published.
 
-  The actual cost is written again when an activity period changes. Everything is written again when:
+  The actual cost is written again when the days in force of a contract change. Everything is written again when:
   - the source changes;
   - the Linky app imports a different history.
 
