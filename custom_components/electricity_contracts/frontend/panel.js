@@ -2,6 +2,8 @@
 // period, from the statistics the integration writes.
 
 const DOMAIN = "electricity_contracts";
+// The page of the integration in Home Assistant, where its options are.
+const INTEGRATION_URL = `/config/integrations/integration/${DOMAIN}`;
 const SVG_NS = "http://www.w3.org/2000/svg";
 const DAY_MS = 86400000;
 const SERIES_SLOTS = 8;
@@ -728,6 +730,11 @@ const TRANCHE_FILLS = {
   red_hp: ["#b8292a", "#ffffff"],
 };
 
+// The color of a tranche's swatch, grey for one the panel doesn't know.
+function trancheColor(tranche) {
+  return (TRANCHE_FILLS[tranche] || ["#898781"])[0];
+}
+
 const STYLE = `
 :host {
   display: block;
@@ -1431,6 +1438,25 @@ function niceTicks(min, max, count) {
   return ticks;
 }
 
+// A shown tooltip beside its anchor, on the other side when it would leave the chart.
+function placeTooltip(tooltip, anchor, chartWidth, top) {
+  const left = anchor + 12 + tooltip.offsetWidth > chartWidth ? anchor - 12 - tooltip.offsetWidth : anchor + 12;
+  tooltip.style.left = `${Math.max(0, left)}px`;
+  tooltip.style.top = `${top}px`;
+}
+
+// One tile of a band of headline figures.
+function kpiTile(label, value, sub) {
+  return h("div", { class: "kpi" }, h("div", { class: "label" }, label), h("div", { class: "value" }, value), sub ? h("div", { class: "sub" }, sub) : null);
+}
+
+// The index a chart's focus moves to on an arrow key, or null for another key.
+function arrowFocus(event, focused, count) {
+  if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return null;
+  event.preventDefault();
+  return Math.max(0, Math.min(count - 1, focused + (event.key === "ArrowLeft" ? -1 : 1)));
+}
+
 // Off-peak ranges, in hours of the day, cut at midnight.
 function dayPieces(ranges) {
   return ranges.flatMap(([start, end]) => (start < end ? [[start, end]] : [[start, 24], [0, end]]));
@@ -1917,21 +1943,16 @@ class ElectricityContractsPanel extends HTMLElement {
       this._filters.replaceChildren();
       return;
     }
-    const modes = ["month", "season", "year", "rolling", "custom"].map((mode) =>
-      h(
-        "button",
-        {
-          "aria-pressed": String(this._mode === mode),
-          onclick: () => {
-            if (this._mode === mode) return;
-            this._mode = mode;
-            this._load();
-          },
+    const modes = ["month", "season", "year", "rolling", "custom"].map((mode) => [mode, this._t(mode === "season" ? "seasonMode" : mode)]);
+    const children = [
+      this._segmented(this._t("period"), modes, {
+        pressed: this._mode,
+        select: (mode) => {
+          this._mode = mode;
+          this._load();
         },
-        this._t(mode === "season" ? "seasonMode" : mode),
-      ),
-    );
-    const children = [h("div", { class: "segmented", role: "group", "aria-label": this._t("period") }, modes)];
+      }),
+    ];
     const first = entry.energy_first_day || entry.first_day || entry.last_day;
     if (this._mode === "season" && this._season !== null) {
       children.push(
@@ -2137,6 +2158,7 @@ class ElectricityContractsPanel extends HTMLElement {
     const inputs = entry.inputs || {};
     const heating = entry.heating;
     const named = (id) => this._statisticName(id);
+    const span = (start, end) => this._t("fromTo", { start: this._dayLabel(start), end: this._dayLabel(end) });
     // The step of statistics, hourly or daily, once for those that share it.
     const step = (...steps) => [...new Set(steps.filter(Boolean))].map((value) => this._t(value === "day" ? "stepDay" : "stepHour"));
     const steps = (ids) => step(...ids.map((id) => (inputs.steps || {})[id]));
@@ -2153,7 +2175,6 @@ class ElectricityContractsPanel extends HTMLElement {
         const daily = this._data && this._data.daily;
         if (entry.meter === false || !daily) return this._use("consumption");
         const name = inputs.meter === "linky" ? "Linky" : this._t("meterTag");
-        const span = (start, end) => this._t("fromTo", { start: this._dayLabel(start), end: this._dayLabel(end) });
         // The dates follow the tags, in plain text.
         const dated = (step, start, end) => ({ ...row(ICONS.meter, "var(--ec-money)", "useConsumption", [name, this._t(step)]), period: span(start, end) });
         const rows = [dated("stepDay", daily.first, daily.last)];
@@ -2193,7 +2214,6 @@ class ElectricityContractsPanel extends HTMLElement {
         const days = this._heating.days;
         const end = days.length ? days[days.length - 1].date : null;
         if (!before || !measured || !end) return measured;
-        const span = (start, stop) => this._t("fromTo", { start: this._dayLabel(start), end: this._dayLabel(stop) });
         return [
           { ...row(ICONS.radiator, "var(--ec-s2)", "useHeating", ["Linky", this._t("estimatedTag")], "estimated"), period: span(before.start, before.end) },
           { ...measured, period: span(addDays(before.end, 1), end) },
@@ -2204,7 +2224,6 @@ class ElectricityContractsPanel extends HTMLElement {
         const estimated = this._dpe && this._dpe.estimated;
         const measured = this._use("heating");
         if (!estimated || !heating || !heating.measured || !measured) return measured;
-        const span = (start, end) => this._t("fromTo", { start: this._dayLabel(start), end: this._dayLabel(end) });
         return [
           { ...row(ICONS.radiator, "var(--ec-s2)", "useHeating", ["Linky", this._t("estimatedTag")], "estimated"), period: span(estimated.start, estimated.end) },
           { ...measured, period: span(addDays(estimated.end, 1), this._dpe.end) },
@@ -2218,7 +2237,6 @@ class ElectricityContractsPanel extends HTMLElement {
           const estimated = this._dpe.estimated;
           if (!estimated) return measured;
           // Before the heating statistics, the water of a measured day on average.
-          const span = (start, end) => this._t("fromTo", { start: this._dayLabel(start), end: this._dayLabel(end) });
           return [
             { ...row(ICONS.boiler, "var(--ec-s3)", "useHotWater", [named(inputs.water), this._t("estimatedTag")], "estimated"), period: span(estimated.start, estimated.end) },
             { ...measured, period: span(addDays(estimated.end, 1), this._dpe.end) },
@@ -2310,7 +2328,7 @@ class ElectricityContractsPanel extends HTMLElement {
     let message = null;
     if (!entry) {
       message = this._entries
-        ? [this._t("preparing"), " ", h("a", { href: `/config/integrations/integration/${DOMAIN}` }, this._t("ifItLasts"))]
+        ? [this._t("preparing"), " ", h("a", { href: INTEGRATION_URL }, this._t("ifItLasts"))]
         : null;
     } else if (!entry.contracts.length) {
       message = this._t("noContract");
@@ -2409,25 +2427,18 @@ class ElectricityContractsPanel extends HTMLElement {
   _renderEvolution() {
     this._timeChart = h("div", { class: "chart" });
     const by = this._data.group_by === "month" ? "Month" : "Day";
-    const measures = h(
-      "div",
-      { class: "segmented small", role: "group", "aria-label": this._t("measure") },
-      Object.entries(MEASURES)
-        .filter(([measure]) => this._costed() || measure === "energy")
-        .map(([measure, label]) =>
-        h(
-          "button",
-          {
-            "aria-pressed": String(this._measureNow() === measure),
-            onclick: () => {
-              if (this._measure === measure) return;
-              this._measure = measure;
-              this._renderContent();
-            },
-          },
-          label,
-        ),
-      ),
+    const measures = this._segmented(
+      this._t("measure"),
+      Object.entries(MEASURES).filter(([measure]) => this._costed() || measure === "energy"),
+      {
+        pressed: this._measureNow(),
+        selected: this._measure,
+        small: true,
+        select: (measure) => {
+          this._measure = measure;
+          this._renderContent();
+        },
+      },
     );
     const heating = this._heating;
     const split = heating && heating.totals && (!heating.gas || (heating.water_split && !heating.water_gas)) && this._measureNow() !== "price";
@@ -2489,6 +2500,27 @@ class ElectricityContractsPanel extends HTMLElement {
     return partial;
   }
 
+  // Buttons side by side, one pressed: `options` are [value, label]; `select` runs on another value than `selected`.
+  _segmented(label, options, { pressed, selected = pressed, select, small = false }) {
+    return h(
+      "div",
+      { class: small ? "segmented small" : "segmented", role: "group", "aria-label": label },
+      options.map(([value, text]) =>
+        h(
+          "button",
+          {
+            "aria-pressed": String(pressed === value),
+            onclick: () => {
+              if (selected === value) return;
+              select(value);
+            },
+          },
+          text,
+        ),
+      ),
+    );
+  }
+
   _toggle(view) {
     return h(
       "button",
@@ -2508,30 +2540,29 @@ class ElectricityContractsPanel extends HTMLElement {
   // The period's figures in one band: each with one line of context.
   _renderKpis() {
     const actual = this._data.actual;
-    const tile = (label, value, sub) => h("div", { class: "kpi" }, h("div", { class: "label" }, label), h("div", { class: "value" }, value), sub ? h("div", { class: "sub" }, sub) : null);
     // The consumption also counts the days only known in total.
     const days = this._days(this._energyRange());
     const energy = actual.energy + (this._data.daily ? this._data.daily.energy : 0);
     return h(
       "section",
       { class: "card kpis" },
-      tile(this._t("actualCost"), this._money(actual.total_cost, 0), this._t("ofWhichSubscription", { amount: this._money(actual.fixed_cost, 0) })),
-      tile(this._t("consumption"), this._kwh(energy), days > 0 ? this._t("perDayEnergy", { energy: this._kwh(energy / days) }) : null),
+      kpiTile(this._t("actualCost"), this._money(actual.total_cost, 0), this._t("ofWhichSubscription", { amount: this._money(actual.fixed_cost, 0) })),
+      kpiTile(this._t("consumption"), this._kwh(energy), days > 0 ? this._t("perDayEnergy", { energy: this._kwh(energy / days) }) : null),
       actual.energy
-        ? tile(
+        ? kpiTile(
             this._t("averagePrice"),
             [this._average(actual.variable_cost / actual.energy), h("span", { class: "unit" }, "/kWh")],
             this._t("averageSub", { price: this._average(actual.total_cost / actual.energy) }),
           )
         : null,
-      this._renderUsage(tile),
+      this._renderUsage(),
       this._renderHeatingTile(),
     );
   }
 
   // How the contract in force is used: the red peak hours of Tempo, the
   // off-peak hours of HP/HC.
-  _renderUsage(tile) {
+  _renderUsage() {
     const inForce = this._contractsInForce();
     if (inForce.length !== 1) return null;
     const { kind, tranches } = inForce[0];
@@ -2539,11 +2570,11 @@ class ElectricityContractsPanel extends HTMLElement {
     if (!(energy > 0)) return null;
     const used = (...keys) => keys.reduce((sum, key) => sum + (tranches[key] ? tranches[key].energy : 0), 0);
     if (kind === "hphc") {
-      return tile(this._t("offPeakShare"), this._share(used("hc") / energy), this._kwh(used("hc")));
+      return kpiTile(this._t("offPeakShare"), this._share(used("hc") / energy), this._kwh(used("hc")));
     }
     // Without a red day, there is nothing to tell.
     if (kind !== "tempo" || !(used("red_hc", "red_hp") > 0)) return null;
-    return tile(this._t("redPeak"), this._share(used("red_hp") / energy, 1), this._kwh(used("red_hp")));
+    return kpiTile(this._t("redPeak"), this._share(used("red_hp") / energy, 1), this._kwh(used("red_hp")));
   }
 
   _share(value, digits = 0) {
@@ -2682,7 +2713,7 @@ class ElectricityContractsPanel extends HTMLElement {
       Object.keys(periods[index].tranches).map((tranche) =>
         tile(
           names[tranche] || tranche,
-          (TRANCHE_FILLS[tranche] || ["#898781"])[0],
+          trancheColor(tranche),
           periods.map((period) => period.tranches[tranche] ?? null),
           (value) => `${this._price(value)}/kWh`,
         ),
@@ -2864,6 +2895,22 @@ class ElectricityContractsPanel extends HTMLElement {
     return { items: this._data.series, monthly: this._data.group_by === "month" };
   }
 
+  // The horizontal grid of a chart, a label at the left of each tick; the line of the zero is darker unless `zero` is false.
+  _yAxis(parent, ticks, labels, y, { left, right, gap, zero = true }) {
+    ticks.forEach((tick, index) => {
+      parent.append(
+        s("line", { x1: left, x2: right, y1: y(tick), y2: y(tick), style: { stroke: zero && tick === 0 ? "var(--ec-axis)" : "var(--ec-grid)", "stroke-width": "1px" } }),
+        s("text", { x: left - gap, y: y(tick), "text-anchor": "end", "dominant-baseline": "middle" }, labels[index]),
+      );
+    });
+  }
+
+  // Tick labels in kWh: a whole tick without decimals, the others with one, or two on a fine scale.
+  _wholeOrDecimal(ticks) {
+    const step = ticks[1] - ticks[0];
+    return ticks.map((tick) => this._number(tick, Number.isInteger(tick) ? 0 : step < 0.1 ? 2 : 1));
+  }
+
   _frame(container, values, zero, axis = (value, digits) => this._money(value, digits), buckets = this._periodBuckets()) {
     const width = Math.max(container.clientWidth || 320, 240);
     const height = width < 500 ? 220 : 260;
@@ -2889,18 +2936,7 @@ class ElectricityContractsPanel extends HTMLElement {
     const x = (index) => margin.left + band * (index + 0.5);
     const root = s("svg", { width, height, viewBox: `0 0 ${width} ${height}`, role: "img" });
     const grid = s("g");
-    ticks.forEach((tick, index) => {
-      grid.append(
-        s("line", {
-          x1: margin.left,
-          x2: width - margin.right,
-          y1: y(tick),
-          y2: y(tick),
-          style: { stroke: tick === 0 ? "var(--ec-axis)" : "var(--ec-grid)", "stroke-width": "1px" },
-        }),
-        s("text", { x: margin.left - 8, y: y(tick), "text-anchor": "end", "dominant-baseline": "middle" }, labels[index]),
-      );
-    });
+    this._yAxis(grid, ticks, labels, y, { left: margin.left, right: width - margin.right, gap: 8 });
     const step = Math.max(1, Math.ceil((monthly ? 34 : 26) / band));
     items.forEach((bucket, index) => {
       if (index % step !== 0) return;
@@ -2916,16 +2952,14 @@ class ElectricityContractsPanel extends HTMLElement {
 
   // Columns, hatched where a bucket is only partly covered by the data.
   // Columns side by side, or stacked in one column from the first series up.
-  _drawColumns(container, series, { temperatures = null, axis, format, partial = new Set(), stacked = false, buckets = this._periodBuckets() } = {}) {
+  _drawColumns(container, series, { temperatures = null, axis, format: formatValue, partial = new Set(), stacked = false, buckets = this._periodBuckets() } = {}) {
     const items = buckets.items;
     const values = stacked ? items.map((bucket, index) => series.reduce((sum, item) => sum + (item.values[index] || 0), 0)) : series.flatMap((item) => item.values);
     const frame = this._frame(container, values, false, axis, buckets);
     frame.temperatures = temperatures;
-    frame.format = format;
+    frame.format = formatValue;
     frame.stacked = stacked;
     const { root, margin, plotHeight, x, y, band } = frame;
-    const wash = s("rect", { y: margin.top, height: plotHeight, width: band, style: { fill: "var(--ec-wash)", visibility: "hidden" } });
-    root.insertBefore(wash, root.firstChild);
     // The series a partial month hatches: the actual cost, or the consumption
     // without the heating detail, each in its own color.
     const number = (this._patterns = (this._patterns || 0) + 1);
@@ -2981,44 +3015,24 @@ class ElectricityContractsPanel extends HTMLElement {
       });
     });
     root.append(marks);
-    const tooltip = h("div", { class: "tooltip", hidden: true });
-    const hits = s("g");
-    items.forEach((bucket, index) => {
-      const show = () => {
-        wash.setAttribute("x", x(index) - band / 2);
-        wash.style.visibility = "visible";
-        this._showTooltip(tooltip, frame, index, series, x(index));
-      };
-      const hide = () => {
-        wash.style.visibility = "hidden";
-        tooltip.hidden = true;
-      };
-      hits.append(
-        s("rect", {
-          class: "hit",
-          x: x(index) - band / 2,
-          y: margin.top,
-          width: band,
-          height: plotHeight,
-          tabindex: 0,
-          "aria-label": this._bucketLabel(bucket.start, true, buckets.monthly),
-          onpointerenter: show,
-          onpointerleave: hide,
-          onfocus: show,
-          onblur: hide,
-        }),
-      );
+    const tooltip = this._bandHits(root, {
+      x: (index) => x(index) - band / 2,
+      band,
+      top: margin.top,
+      height: plotHeight,
+      count: items.length,
+      label: (index) => this._bucketLabel(items[index].start, true, buckets.monthly),
+      rows: (index) => this._tooltipContent(frame, index, series),
     });
-    root.append(hits);
     container.replaceChildren(root, tooltip);
     return frame;
   }
 
-  _drawLines(container, series, { zero, temperatures = null, axis, format, buckets = this._periodBuckets() }) {
+  _drawLines(container, series, { zero, temperatures = null, axis, format: formatValue, buckets = this._periodBuckets() }) {
     const values = series.flatMap((item) => item.values);
     const frame = this._frame(container, values, zero, axis, buckets);
     frame.temperatures = temperatures;
-    frame.format = format;
+    frame.format = formatValue;
     const { root, margin, plotHeight, plotWidth, x, y, count } = frame;
     const lines = s("g");
     for (const item of series) {
@@ -3090,9 +3104,9 @@ class ElectricityContractsPanel extends HTMLElement {
       onfocus: () => show(focused),
       onblur: hide,
       onkeydown: (event) => {
-        if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
-        event.preventDefault();
-        focused = Math.max(0, Math.min(count - 1, focused + (event.key === "ArrowLeft" ? -1 : 1)));
+        const next = arrowFocus(event, focused, count);
+        if (next === null) return;
+        focused = next;
         show(focused);
       },
     });
@@ -3102,8 +3116,15 @@ class ElectricityContractsPanel extends HTMLElement {
   }
 
   _showTooltip(tooltip, frame, index, series, anchor) {
+    tooltip.replaceChildren(...this._tooltipContent(frame, index, series));
+    tooltip.hidden = false;
+    placeTooltip(tooltip, anchor, frame.width, frame.margin.top);
+  }
+
+  // The head and the rows of the tooltip of a bucket: each series, and the temperature.
+  _tooltipContent(frame, index, series) {
     const bucket = frame.buckets.items[index];
-    const format = frame.format || ((amount) => this._money(amount));
+    const formatValue = frame.format || ((amount) => this._money(amount));
     const items = [...series].map((item) => ({ item, value: item.values[index] }));
     // A stack reads from its top; columns side by side from the highest.
     if (frame.stacked) items.reverse();
@@ -3113,7 +3134,7 @@ class ElectricityContractsPanel extends HTMLElement {
         "div",
         { class: "row" },
         h("span", { class: "line-key", style: { background: item.color || this._color(item.id) } }),
-        h("strong", {}, format(value)),
+        h("strong", {}, formatValue(value)),
         h("span", {}, item.name),
       ),
     );
@@ -3121,16 +3142,11 @@ class ElectricityContractsPanel extends HTMLElement {
     if (temperature !== null) {
       rows.push(h("div", { class: "row" }, h("span", { class: "line-key", style: { background: frame.temperatureColor || "var(--ec-s2)" } }), h("strong", {}, this._degrees(temperature)), h("span", {}, this._t("temperature"))));
     }
-    const total = frame.stacked ? ` · ${format(items.reduce((sum, { value }) => sum + (value || 0), 0))}` : "";
-    tooltip.replaceChildren(h("div", { class: "head" }, `${this._bucketLabel(bucket.start, true, frame.monthly)}${total}`), ...rows);
-    tooltip.hidden = false;
-    const width = tooltip.offsetWidth;
-    const left = anchor + 12 + width > frame.width ? anchor - 12 - width : anchor + 12;
-    tooltip.style.left = `${Math.max(0, left)}px`;
-    tooltip.style.top = `${frame.margin.top}px`;
+    const total = frame.stacked ? ` · ${formatValue(items.reduce((sum, { value }) => sum + (value || 0), 0))}` : "";
+    return [h("div", { class: "head" }, `${this._bucketLabel(bucket.start, true, frame.monthly)}${total}`), ...rows];
   }
 
-  _seriesTable(value, withActual, contracts = this._data.contracts, extra = null, format = (amount) => this._money(amount), buckets = this._data.series) {
+  _seriesTable(value, withActual, contracts = this._data.contracts, extra = null, formatAmount = (amount) => this._money(amount), buckets = this._data.series) {
     const head = h(
       "tr",
       {},
@@ -3146,7 +3162,7 @@ class ElectricityContractsPanel extends HTMLElement {
         h("td", {}, this._bucketLabel(bucket.start, true)),
         contracts.map((contract) => {
           const amount = value(bucket, contract, index);
-          return h("td", {}, amount === null || amount === undefined ? "—" : format(amount));
+          return h("td", {}, amount === null || amount === undefined ? "—" : formatAmount(amount));
         }),
         withActual && this._data.actual ? h("td", {}, bucket.actual === null ? "—" : this._money(bucket.actual)) : null,
         extra ? h("td", {}, extra.values[index] === null ? "—" : extra.format(extra.values[index])) : null,
@@ -3445,12 +3461,7 @@ class ElectricityContractsPanel extends HTMLElement {
     const plot = height - top - bottom;
     const y = (value) => top + plot - ((value - low) / (high - low || 1)) * plot;
     const root = s("svg", { width, height, viewBox: `0 0 ${width} ${height}`, role: "img", "aria-label": this._t("temperatureStrip") });
-    for (const tick of ticks) {
-      root.append(
-        s("line", { x1: margin.left, x2: width - margin.right, y1: y(tick), y2: y(tick), style: { stroke: "var(--ec-grid)", "stroke-width": "1px" } }),
-        s("text", { x: margin.left - 8, y: y(tick), "text-anchor": "end", "dominant-baseline": "middle" }, `${this._number(tick)} °C`),
-      );
-    }
+    this._yAxis(root, ticks, ticks.map((tick) => `${this._number(tick)} °C`), y, { left: margin.left, right: width - margin.right, gap: 8, zero: false });
     let path = "";
     let drawing = false;
     temperatures.forEach((value, index) => {
@@ -3486,25 +3497,38 @@ class ElectricityContractsPanel extends HTMLElement {
   // The average hour of the period, with the off-peak hours of the contract in
   // force shaded behind it.
   _renderProfile() {
-    const values = this._insights.profile.map((value) => value ?? 0);
+    return this._typicalDay({
+      title: this._t("profile"),
+      profile: this._insights.profile,
+      chart: "_profileChart",
+      color: "var(--ec-money)",
+      share: this._offPeakShare(),
+      offPeak: this._offPeakRanges().length > 0,
+      info: [this._t("profileInfo", { days: this._dayCount(this._insights.days.length) })],
+      uses: this._uses("consumption", "contract"),
+    });
+  }
+
+  // The card of a typical day, in the Understand tab and in the Heating tab: the
+  // average hour of a day, as a column chart kept in `this[chart]`. `share` is
+  // the off-peak share of the consumption, or null to give the day's kWh.
+  _typicalDay({ title, profile, chart, color, share, offPeak, ...options }) {
+    const values = profile.map((value) => value ?? 0);
     const day = values.reduce((sum, value) => sum + value, 0);
     if (!(day > 0)) return null;
-    const share = this._offPeakShare();
     const peaks = this._peaks(values);
-    this._profileChart = h("div", { class: "chart" });
+    this[chart] = h("div", { class: "chart" });
     return this._card(
-      this._t("profile"),
+      title,
       [
-        share !== null
-          ? this._lead(this._share(share), `${this._t("offPeakLead")} · ${peaks}`)
-          : this._lead(this._kwh(day), `${this._t("aDay")} · ${peaks}`),
-        this._profileChart,
+        share !== null ? this._lead(this._share(share), `${this._t("offPeakLead")} · ${peaks}`) : this._lead(this._kwh(day), `${this._t("aDay")} · ${peaks}`),
+        this[chart],
         this._keys(
-          [h("span", { class: "swatch", style: { background: "var(--ec-money)" } }), this._t("hourlyKwh")],
-          this._offPeakRanges().length ? [h("span", { class: "swatch", style: { background: "var(--ec-wash)", "box-shadow": "inset 0 0 0 1px var(--ec-axis)" } }), capitalize(this._t("offPeakBand"), this._locale)] : null,
+          [h("span", { class: "swatch", style: { background: color } }), this._t("hourlyKwh")],
+          offPeak ? [h("span", { class: "swatch", style: { background: "var(--ec-wash)", "box-shadow": "inset 0 0 0 1px var(--ec-axis)" } }), capitalize(this._t("offPeakBand"), this._locale)] : null,
         ),
       ],
-      { info: [this._t("profileInfo", { days: this._dayCount(this._insights.days.length) })], uses: this._uses("consumption", "contract") },
+      options,
     );
   }
 
@@ -3537,8 +3561,7 @@ class ElectricityContractsPanel extends HTMLElement {
     const height = 200;
     const ticks = niceTicks(0, Math.max(...values, 0.01), 3);
     const high = ticks[ticks.length - 1];
-    const tickStep = ticks[1] - ticks[0];
-    const labels = ticks.map((tick) => this._number(tick, Number.isInteger(tick) ? 0 : tickStep < 0.1 ? 2 : 1));
+    const labels = this._wholeOrDecimal(ticks);
     const margin = { top: 22, right: 4, bottom: 24, left: Math.max(...labels.map((label) => label.length)) * 7 + 10 };
     const plotWidth = width - margin.left - margin.right;
     const plotHeight = height - margin.top - margin.bottom;
@@ -3553,15 +3576,12 @@ class ElectricityContractsPanel extends HTMLElement {
       const span = at(end) - at(start);
       if (span <= 0) continue;
       root.append(s("rect", { x: at(start), y: margin.top, width: span, height: plotHeight, style: { fill: "var(--ec-wash)" } }));
-      const label = span >= long.length * 6.5 + 8 ? long : span >= short.length * 6.5 + 4 ? short : null;
+      let label = null;
+      if (span >= long.length * 6.5 + 8) label = long;
+      else if (span >= short.length * 6.5 + 4) label = short;
       if (label) root.append(s("text", { x: at(start) + span / 2, y: margin.top - 8, "text-anchor": "middle" }, label));
     }
-    ticks.forEach((tick, index) => {
-      root.append(
-        s("line", { x1: margin.left, x2: width - margin.right, y1: y(tick), y2: y(tick), style: { stroke: tick === 0 ? "var(--ec-axis)" : "var(--ec-grid)", "stroke-width": "1px" } }),
-        s("text", { x: margin.left - 6, y: y(tick), "text-anchor": "end", "dominant-baseline": "middle" }, labels[index]),
-      );
-    });
+    this._yAxis(root, ticks, labels, y, { left: margin.left, right: width - margin.right, gap: 6 });
     const bar = Math.max(2, Math.min(16, band * 0.65));
     const every = band * 3 >= 48 ? 3 : 6;
     values.forEach((value, hour) => {
@@ -3585,8 +3605,9 @@ class ElectricityContractsPanel extends HTMLElement {
   }
 
   // The pointer and keyboard layer of a chart of bands: the band under the
-  // pointer or the focus is washed and described in a tooltip.
-  _bandHits(root, { x, band, top, height, count, head, value }) {
+  // pointer or the focus is washed and described in a tooltip: a head and a
+  // value, or the `rows` of a tooltip with `label` for the screen readers.
+  _bandHits(root, { x, band, top, height, count, head, value, label = (index) => `${head(index)}, ${value(index)}`, rows = (index) => [h("div", { class: "head" }, head(index)), h("div", { class: "row" }, h("strong", {}, value(index)))] }) {
     const width = Number(root.getAttribute("width"));
     const wash = s("rect", { y: top, width: band, height, style: { fill: "var(--ec-wash)", visibility: "hidden" } });
     root.insertBefore(wash, root.firstChild);
@@ -3596,12 +3617,9 @@ class ElectricityContractsPanel extends HTMLElement {
       const show = () => {
         wash.setAttribute("x", x(index));
         wash.style.visibility = "visible";
-        tooltip.replaceChildren(h("div", { class: "head" }, head(index)), h("div", { class: "row" }, h("strong", {}, value(index))));
+        tooltip.replaceChildren(...rows(index));
         tooltip.hidden = false;
-        const center = x(index) + band / 2;
-        const left = center + 12 + tooltip.offsetWidth > width ? center - 12 - tooltip.offsetWidth : center + 12;
-        tooltip.style.left = `${Math.max(0, left)}px`;
-        tooltip.style.top = `${top}px`;
+        placeTooltip(tooltip, x(index) + band / 2, width, top);
       };
       const hide = () => {
         wash.style.visibility = "hidden";
@@ -3615,7 +3633,7 @@ class ElectricityContractsPanel extends HTMLElement {
           width: band,
           height,
           tabindex: 0,
-          "aria-label": `${head(index)}, ${value(index)}`,
+          "aria-label": label(index),
           onpointerenter: show,
           onpointerleave: hide,
           onfocus: show,
@@ -3761,12 +3779,7 @@ class ElectricityContractsPanel extends HTMLElement {
     const at = (index) => margin.left + band * index;
     const y = (value) => margin.top + plotHeight - (Math.min(value, high) / high) * plotHeight;
     const root = s("svg", { width, height, viewBox: `0 0 ${width} ${height}`, role: "img", "aria-label": this._t("baseload") });
-    ticks.forEach((tick, index) => {
-      root.append(
-        s("line", { x1: margin.left, x2: width - margin.right, y1: y(tick), y2: y(tick), style: { stroke: tick === 0 ? "var(--ec-axis)" : "var(--ec-grid)", "stroke-width": "1px" } }),
-        s("text", { x: margin.left - 6, y: y(tick), "text-anchor": "end", "dominant-baseline": "middle" }, labels[index]),
-      );
-    });
+    this._yAxis(root, ticks, labels, y, { left: margin.left, right: width - margin.right, gap: 6 });
     const bar = Math.max(2, Math.min(14, band * 0.6));
     let cut = null;
     nights.forEach((night, index) => {
@@ -3819,17 +3832,23 @@ class ElectricityContractsPanel extends HTMLElement {
 
   // Consumption and weather ------------------------------------------------------
 
+  // The weather card when there is nothing to draw: no outdoor temperature to
+  // set up, or no day yet; null otherwise.
+  _emptyWeather(weather, hasOutdoor) {
+    if (!hasOutdoor || !weather) return this._card(this._t("weather"), [h("p", { class: "message" }, this._t("weatherSetup")), this._optionsLink()]);
+    if (!weather.days) return this._card(this._t("weather"), h("p", { class: "message" }, this._t("weatherNoData")));
+    return null;
+  }
+
+  // The link to the options of the integration.
+  _optionsLink() {
+    return h("a", { class: "toggle", href: INTEGRATION_URL }, this._t("weatherOpen"));
+  }
+
   _renderWeather() {
     const weather = this._insights.weather;
-    if (!weather) {
-      return this._card(this._t("weather"), [
-        h("p", { class: "message" }, this._t("weatherSetup")),
-        h("a", { class: "toggle", href: `/config/integrations/integration/${DOMAIN}` }, this._t("weatherOpen")),
-      ]);
-    }
-    if (!weather.days) {
-      return this._card(this._t("weather"), h("p", { class: "message" }, this._t("weatherNoData")));
-    }
+    const empty = this._emptyWeather(weather, true);
+    if (empty) return empty;
     const base = `${this._number(weather.base)} °C`;
     const heating = weather.slope !== null && weather.slope > 0;
     this._weatherChart = h("div", { class: "chart" });
@@ -3870,8 +3889,7 @@ class ElectricityContractsPanel extends HTMLElement {
     const temperatures = points.map((point) => point.temperature);
     const xTicks = niceTicks(Math.min(...temperatures), Math.max(...temperatures), width < 500 ? 4 : 6);
     const yTicks = niceTicks(0, Math.max(...points.map((point) => point.energy), 0.01), 4);
-    const yStep = yTicks[1] - yTicks[0];
-    const yLabels = yTicks.map((tick) => this._number(tick, Number.isInteger(tick) ? 0 : yStep < 0.1 ? 2 : 1));
+    const yLabels = this._wholeOrDecimal(yTicks);
     const margin = { top: 24, right: 18, bottom: 24, left: Math.max(...yLabels.map((label) => label.length)) * 7 + 12 };
     const low = xTicks[0];
     const high = xTicks[xTicks.length - 1];
@@ -3883,12 +3901,7 @@ class ElectricityContractsPanel extends HTMLElement {
     const root = s("svg", { width, height, viewBox: `0 0 ${width} ${height}`, role: "img", "aria-label": this._t("weather") });
     const clip = `ec-clip-${(this._patterns = (this._patterns || 0) + 1)}`;
     root.append(s("defs", {}, s("clipPath", { id: clip }, s("rect", { x: margin.left, y: margin.top, width: plotWidth, height: plotHeight }))));
-    yTicks.forEach((tick, index) => {
-      root.append(
-        s("line", { x1: margin.left, x2: width - margin.right, y1: y(tick), y2: y(tick), style: { stroke: tick === 0 ? "var(--ec-axis)" : "var(--ec-grid)", "stroke-width": "1px" } }),
-        s("text", { x: margin.left - 8, y: y(tick), "text-anchor": "end", "dominant-baseline": "middle" }, yLabels[index]),
-      );
-    });
+    this._yAxis(root, yTicks, yLabels, y, { left: margin.left, right: width - margin.right, gap: 8 });
     root.append(s("text", { x: margin.left, y: 12 }, this._t("kwhPerDay")));
     xTicks.forEach((tick, index) => {
       root.append(s("text", { x: x(tick), y: height - 6, "text-anchor": "middle" }, index === xTicks.length - 1 ? `${this._number(tick)} °C` : this._number(tick)));
@@ -3936,9 +3949,7 @@ class ElectricityContractsPanel extends HTMLElement {
         h("div", { class: "row" }, h("strong", {}, this._kwh(point.energy)), h("span", {}, this._degrees(point.temperature))),
       );
       tooltip.hidden = false;
-      const left = cx + 12 + tooltip.offsetWidth > width ? cx - 12 - tooltip.offsetWidth : cx + 12;
-      tooltip.style.left = `${Math.max(0, left)}px`;
-      tooltip.style.top = `${Math.max(0, cy - 24)}px`;
+      placeTooltip(tooltip, cx, width, Math.max(0, cy - 24));
     };
     const hide = () => {
       ring.style.visibility = "hidden";
@@ -3976,9 +3987,9 @@ class ElectricityContractsPanel extends HTMLElement {
         onfocus: () => show(order[focused]),
         onblur: hide,
         onkeydown: (event) => {
-          if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
-          event.preventDefault();
-          focused = Math.max(0, Math.min(order.length - 1, focused + (event.key === "ArrowLeft" ? -1 : 1)));
+          const next = arrowFocus(event, focused, order.length);
+          if (next === null) return;
+          focused = next;
           show(order[focused]);
         },
       }),
@@ -4048,8 +4059,11 @@ class ElectricityContractsPanel extends HTMLElement {
     const costs = days.map((day) => day.cost).filter((cost) => cost !== null);
     const cheapest = Math.min(...costs);
     const spread = Math.max(...costs) - cheapest || 1;
-    const fill = (day) =>
-      tempo ? DAY_FILLS[day.color] || "var(--ec-axis)" : day.cost === null ? "var(--ec-axis)" : costFill(30 + 70 * ((day.cost - cheapest) / spread));
+    const fill = (day) => {
+      if (tempo) return DAY_FILLS[day.color] || "var(--ec-axis)";
+      if (day.cost === null) return "var(--ec-axis)";
+      return costFill(30 + 70 * ((day.cost - cheapest) / spread));
+    };
     const place = (time) => {
       const offset = Math.round((time - origin) / DAY_MS);
       return { x: left + Math.floor(offset / 7) * pitch, y: top + (offset % 7) * pitch };
@@ -4233,7 +4247,7 @@ class ElectricityContractsPanel extends HTMLElement {
             h(
               "tr",
               {},
-              h("td", {}, h("span", { class: "swatch", style: { background: (TRANCHE_FILLS[tranche] || ["#898781"])[0] } }), names[tranche] || tranche),
+              h("td", {}, h("span", { class: "swatch", style: { background: trancheColor(tranche) } }), names[tranche] || tranche),
               h("td", {}, this._number(value.energy, value.energy < 100 ? 1 : 0)),
               h("td", {}, share(value.energy / energy)),
               h("td", {}, this._money(value.cost)),
@@ -4365,7 +4379,7 @@ class ElectricityContractsPanel extends HTMLElement {
           h("span", { class: "position" }, "–"),
           h("span", { class: "who" }, h("span", { class: "name" }, contract.name), h("span", { class: "sub" }, why)),
           contract.pricing === "manual"
-            ? h("a", { class: "cta", href: `/config/integrations/integration/${DOMAIN}` }, icon(ICONS.plus), this._t("addPrices"))
+            ? h("a", { class: "cta", href: INTEGRATION_URL }, icon(ICONS.plus), this._t("addPrices"))
             : null,
         );
       });
@@ -4468,7 +4482,7 @@ class ElectricityContractsPanel extends HTMLElement {
                 h(
                   "tr",
                   {},
-                  h("td", {}, h("span", { class: "swatch", style: { background: (TRANCHE_FILLS[line.tranche] || ["#898781"])[0] } }), names[line.tranche] || line.tranche),
+                  h("td", {}, h("span", { class: "swatch", style: { background: trancheColor(line.tranche) } }), names[line.tranche] || line.tranche),
                   h("td", {}, this._kwh(line.energy)),
                   h("td", {}, `${this._price(line.price)}/kWh`),
                   h("td", {}, this._money(line.cost)),
@@ -4657,7 +4671,10 @@ class ElectricityContractsPanel extends HTMLElement {
         { class: "dpe-scale" },
         h("h3", {}, this._t(name === "energy" ? "dpeEnergy" : "dpeClimate")),
         DPE_LETTERS.map((letter, index) => {
-          const range = index === 0 ? `≤ ${bounds[0]}` : index === bounds.length ? `> ${bounds[bounds.length - 1]}` : this._t("dpeRange", { from: bounds[index - 1] + 1, to: bounds[index] });
+          let range;
+          if (index === 0) range = `≤ ${bounds[0]}`;
+          else if (index === bounds.length) range = `> ${bounds[bounds.length - 1]}`;
+          else range = this._t("dpeRange", { from: bounds[index - 1] + 1, to: bounds[index] });
           const current = letter === classes[name];
           return h(
             "div",
@@ -4691,7 +4708,7 @@ class ElectricityContractsPanel extends HTMLElement {
       "p",
       { class: "note" },
       `${this._t("dpeNoWeather", values)} ${this._t("dpeOpenMeteo")} `,
-      h("a", { href: `/config/integrations/integration/${DOMAIN}` }, this._t("weatherOpen")),
+      h("a", { href: INTEGRATION_URL }, this._t("weatherOpen")),
     );
   }
 
@@ -4884,35 +4901,32 @@ class ElectricityContractsPanel extends HTMLElement {
     const found = this._heatingTotals(heating);
     if (!found) return null;
     const { totals, days, estimated } = found;
-    const tile = (label, value, sub) => h("div", { class: "kpi" }, h("div", { class: "label" }, label), h("div", { class: "value" }, value), sub ? h("div", { class: "sub" }, sub) : null);
     const perDegree = this._perDegree(heating);
     const cost = totals.heating_cost;
     const before = heating.before;
-    const costSub = estimated
-      ? this._t("fromTheWeather")
-      : before && cost !== null
-        ? this._t("measuredOnly")
-        : cost !== null
-          ? this._t(heating.gas ? "atGasPrice" : "atContractPrices")
-          : this._t(heating.gas ? "noGasPrice" : "partlyPriced");
+    let costSub;
+    if (estimated) costSub = this._t("fromTheWeather");
+    else if (before && cost !== null) costSub = this._t("measuredOnly");
+    else if (cost !== null) costSub = this._t(heating.gas ? "atGasPrice" : "atContractPrices");
+    else costSub = this._t(heating.gas ? "noGasPrice" : "partlyPriced");
     const energy = totals.heating + (before ? before.heating : 0);
     // Without a measured day, nothing is costed: only the estimated kWh show.
     const measured = !before || heating.days.length > 0;
+    let consumptionSub = null;
+    if (!measured) consumptionSub = this._t("estimatedFromLinky");
+    else if (before) consumptionSub = this._t("ofWhichEstimated", { energy: this._kwh(before.heating) });
+    else if (days) consumptionSub = this._t("perDayEnergy", { energy: this._kwh(energy / days) });
     return h(
       "section",
       { class: "card kpis" },
-      measured ? tile(this._t("heatingCost"), cost !== null ? this._money(cost, 0) : "—", costSub) : null,
-      tile(
-        this._t("consumption"),
-        this._kwh(energy),
-        !measured ? this._t("estimatedFromLinky") : before ? this._t("ofWhichEstimated", { energy: this._kwh(before.heating) }) : days ? this._t("perDayEnergy", { energy: this._kwh(energy / days) }) : null,
-      ),
-      totals.share !== null ? tile(this._t("heatingShareLabel"), this._share(totals.share), this._t(heating.gas ? "ofHomeEnergy" : before ? "ofTheElectricityMeasured" : "ofTheElectricity")) : null,
+      measured ? kpiTile(this._t("heatingCost"), cost !== null ? this._money(cost, 0) : "—", costSub) : null,
+      kpiTile(this._t("consumption"), this._kwh(energy), consumptionSub),
+      totals.share !== null ? kpiTile(this._t("heatingShareLabel"), this._share(totals.share), this._t(heating.gas ? "ofHomeEnergy" : before ? "ofTheElectricityMeasured" : "ofTheElectricity")) : null,
       heating.water_split && measured
-        ? tile(this._t("hotWater"), totals.water_cost !== null ? this._money(totals.water_cost, 0) : this._kwh(totals.water), totals.water_cost !== null ? this._kwh(totals.water) : null)
+        ? kpiTile(this._t("hotWater"), totals.water_cost !== null ? this._money(totals.water_cost, 0) : this._kwh(totals.water), totals.water_cost !== null ? this._kwh(totals.water) : null)
         : null,
       perDegree
-        ? tile(
+        ? kpiTile(
             this._t("perDegreeColder"),
             perDegree.cost !== null ? `+${this._money(perDegree.cost)}` : `+${this._kwh(perDegree.energy)}`,
             perDegree.cost !== null ? this._t("perDayEnergyAverage", { energy: `+${this._kwh(perDegree.energy)}` }) : this._t("perDayAverage"),
@@ -4961,26 +4975,20 @@ class ElectricityContractsPanel extends HTMLElement {
     this._heatingDaysChart = h("div", { class: "chart" });
     const priced = this._heatingMeasureShown(heating) !== "energy" || heating.days.some((day) => day.heating_cost !== null);
     const measures = priced
-      ? h(
-          "div",
-          { class: "segmented small", role: "group", "aria-label": this._t("measure") },
+      ? this._segmented(
+          this._t("measure"),
           [
             ["cost", "€"],
             ["energy", "kWh"],
-          ].map(([measure, label]) =>
-            h(
-              "button",
-              {
-                "aria-pressed": String(this._heatingMeasure === measure),
-                onclick: () => {
-                  if (this._heatingMeasure === measure) return;
-                  this._heatingMeasure = measure;
-                  this._renderContent();
-                },
-              },
-              label,
-            ),
-          ),
+          ],
+          {
+            pressed: this._heatingMeasure,
+            small: true,
+            select: (measure) => {
+              this._heatingMeasure = measure;
+              this._renderContent();
+            },
+          },
         )
       : null;
     const { monthly } = this._heatingBuckets(heating);
@@ -5123,7 +5131,7 @@ class ElectricityContractsPanel extends HTMLElement {
                   h(
                     "tr",
                     {},
-                    h("td", {}, h("span", { class: "swatch", style: { background: (TRANCHE_FILLS[tranche] || ["#898781"])[0] } }), names[tranche] || tranche),
+                    h("td", {}, h("span", { class: "swatch", style: { background: trancheColor(tranche) } }), names[tranche] || tranche),
                     h("td", { class: "sub" }, this._kwh(item.energy)),
                     h("td", {}, h("strong", {}, this._money(item.cost, 0))),
                   ),
@@ -5156,19 +5164,19 @@ class ElectricityContractsPanel extends HTMLElement {
     ].filter((item) => item && item.value > 0);
     const all = items.reduce((sum, item) => sum + item.value, 0);
     if (!(all > 0)) return null;
-    const format = (value) => (euros ? this._money(value, 0) : this._kwh(value));
+    const formatValue = (value) => (euros ? this._money(value, 0) : this._kwh(value));
     return this._card(
       this._t("homeEnergy"),
       [
-        this._lead(format(all), items.map((item) => `${item.name} ${this._share(item.value / all)}`).join(" · ")),
+        this._lead(formatValue(all), items.map((item) => `${item.name} ${this._share(item.value / all)}`).join(" · ")),
         h(
           "div",
-          { class: "segments", role: "img", "aria-label": items.map((item) => `${item.name} ${format(item.value)}`).join(", ") },
+          { class: "segments", role: "img", "aria-label": items.map((item) => `${item.name} ${formatValue(item.value)}`).join(", ") },
           items.map((item) =>
-            h("div", { class: "segment", style: { "flex-grow": String(item.value), "flex-basis": "0", background: item.color, color: item.ink } }, item.value / all >= 0.15 ? format(item.value) : ""),
+            h("div", { class: "segment", style: { "flex-grow": String(item.value), "flex-basis": "0", background: item.color, color: item.ink } }, item.value / all >= 0.15 ? formatValue(item.value) : ""),
           ),
         ),
-        this._keys(...items.map((item) => [h("span", { class: "swatch", style: { background: item.color } }), `${item.name} · ${format(item.value)}`])),
+        this._keys(...items.map((item) => [h("span", { class: "swatch", style: { background: item.color } }), `${item.name} · ${formatValue(item.value)}`])),
       ],
       {
         info: [this._t("homeEnergyInfo"), euros ? null : this._t("homeEnergyKwh"), this._waterNote(heating)],
@@ -5180,47 +5188,30 @@ class ElectricityContractsPanel extends HTMLElement {
 
   _renderHeatingProfile(heating) {
     if (!heating.profile) return null;
-    const values = heating.profile.map((value) => value ?? 0);
-    const day = values.reduce((sum, value) => sum + value, 0);
-    if (!(day > 0)) return null;
-    const peaks = this._peaks(values);
     const tranches = Object.entries(heating.tranches || {});
     const energy = tranches.reduce((sum, [, item]) => sum + item.energy, 0);
     const offPeak =
       !heating.gas && energy > 0 ? tranches.filter(([tranche]) => tranche === "hc" || tranche.endsWith("_hc")).reduce((sum, [, item]) => sum + item.energy, 0) / energy : null;
-    this._heatingProfileChart = h("div", { class: "chart" });
     const hourly = heating.days.filter((item) => item.heating > 0).length;
-    return this._card(
-      this._t("heatingProfile"),
-      [
-        offPeak !== null ? this._lead(this._share(offPeak), `${this._t("offPeakLead")} · ${peaks}`) : this._lead(this._kwh(day), `${this._t("aDay")} · ${peaks}`),
-        this._heatingProfileChart,
-        this._keys(
-          [h("span", { class: "swatch", style: { background: "var(--ec-s2)" } }), this._t("hourlyKwh")],
-          !heating.gas && this._offPeakRanges().length ? [h("span", { class: "swatch", style: { background: "var(--ec-wash)", "box-shadow": "inset 0 0 0 1px var(--ec-axis)" } }), capitalize(this._t("offPeakBand"), this._locale)] : null,
-        ),
-      ],
-      {
-        info: [this._t("heatingProfileInfo", { days: this._dayCount(hourly) }), this._waterNote(heating)],
-        uses: this._uses("heating", "water", heating.gas ? null : "contract"),
-        hint: this._heatingHints(heating, "water"),
-      },
-    );
+    return this._typicalDay({
+      title: this._t("heatingProfile"),
+      profile: heating.profile,
+      chart: "_heatingProfileChart",
+      color: "var(--ec-s2)",
+      share: offPeak,
+      offPeak: !heating.gas && this._offPeakRanges().length > 0,
+      info: [this._t("heatingProfileInfo", { days: this._dayCount(hourly) }), this._waterNote(heating)],
+      uses: this._uses("heating", "water", heating.gas ? null : "contract"),
+      hint: this._heatingHints(heating, "water"),
+    });
   }
 
   // The weather in the Heating tab: the heating statistics against the outdoor
   // temperature, or the whole consumption when there are none.
   _renderHeatingWeather(heating) {
     const weather = heating.weather;
-    if (!heating.has_outdoor || !weather) {
-      return this._card(this._t("weather"), [
-        h("p", { class: "message" }, this._t("weatherSetup")),
-        h("a", { class: "toggle", href: `/config/integrations/integration/${DOMAIN}` }, this._t("weatherOpen")),
-      ]);
-    }
-    if (!weather.days) {
-      return this._card(this._t("weather"), h("p", { class: "message" }, this._t("weatherNoData")));
-    }
+    const empty = this._emptyWeather(weather, heating.has_outdoor);
+    if (empty) return empty;
     const days = heating.measured
       ? heating.days.map((day) => ({ date: day.date, color: day.color, temperature: day.temperature, energy: day.heating + (heating.water_split && !heating.water_measured ? day.water : 0) }))
       : (this._insights && this._insights.days) || [];
@@ -5285,7 +5276,7 @@ class ElectricityContractsPanel extends HTMLElement {
   _renderSimulator(heating) {
     const sim = heating.simulator;
     const title = this._t("simulator");
-    const options = h("a", { class: "toggle", href: `/config/integrations/integration/${DOMAIN}` }, this._t("weatherOpen"));
+    const options = this._optionsLink();
     let message = null;
     if (!heating.has_outdoor || !heating.weather) message = [this._t("weatherSetup"), options];
     else if (!heating.has_indoor) message = [this._t("simNoIndoor"), options];
