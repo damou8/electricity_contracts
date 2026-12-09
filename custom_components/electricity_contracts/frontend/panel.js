@@ -842,7 +842,8 @@ const STYLE = `
   .toolbar:has(.contract-chips > *) { flex-wrap: wrap; height: auto; min-height: var(--header-height, 56px); padding-bottom: 8px; row-gap: 0; }
   .toolbar:has(.contract-chips > *) h1 { flex: 1 1 calc(100% - 64px); line-height: var(--header-height, 56px); }
   .toolbar .contract-chips { max-width: 60%; flex: 0 1 auto; margin-left: 8px; }
-  .toolbar:has(.contract-chips > *) select { flex: 1 1 0; min-width: 0; max-width: none; }
+  .toolbar:has(.contract-chips > *) .sources { display: flex; flex: 1 1 0; min-width: 0; }
+  .toolbar:has(.contract-chips > *) select { flex: 1 1 auto; min-width: 0; max-width: none; }
 }
 .facts { margin: -4px 0 8px; }
 main {
@@ -1851,7 +1852,7 @@ class ElectricityContractsPanel extends HTMLElement {
     this._menu = document.createElement("ha-menu-button");
     this._menu.hass = this._hass;
     this._menu.narrow = this._narrow;
-    this._sources = h("span");
+    this._sources = h("span", { class: "sources" });
     this._chips = h("span", { class: "contract-chips" });
     root.append(h("div", { class: "toolbar" }, this._menu, h("h1", {}, this._t("title")), this._chips, this._sources));
     this._tabs = h("div", { class: "tabs", role: "tablist", "aria-label": this._t("title") });
@@ -3210,6 +3211,8 @@ class ElectricityContractsPanel extends HTMLElement {
     // Again when the price changes, and at least every half hour.
     const first = this._outlook && this._outlook.prices[0];
     const wait = first ? Date.parse(first.end) - Date.now() + 5000 : Infinity;
+    // Two loads can overlap: only the last one keeps a timer.
+    clearTimeout(this._outlookTimer);
     this._outlookTimer = setTimeout(() => this._loadOutlook().then(() => this._renderHead()), Math.max(60000, Math.min(wait, 30 * 60000)));
   }
 
