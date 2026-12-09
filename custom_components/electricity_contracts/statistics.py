@@ -404,9 +404,12 @@ class StatisticsWriter:
         if last_row is not None:
             self._state.source_start, self._state.source_sum = last_row
         await self._store.async_save(self._state.to_store())
+        actual_status = status.get(ACTUAL)
         return CostingStatus(
             contracts={key: value for key, value in status.items() if key != ACTUAL},
-            actual=status.get(ACTUAL),
+            # Without a single hour, like a contract in force with no price yet,
+            # there is no actual cost: the other contracts are still compared.
+            actual=actual_status if actual_status and actual_status.last_hour else None,
             last_source_hour=_time(self._state.source_start),
             first_hour=_time(self._state.first_hour),
         )

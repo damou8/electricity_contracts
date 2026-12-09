@@ -8,7 +8,6 @@ from elec_tariffs import ContractKind
 from homeassistant.components.diagnostics import REDACTED
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers.recorder import get_instance
 from pytest_homeassistant_custom_component.components.diagnostics import (
     get_diagnostics_for_config_entry,
 )
@@ -127,8 +126,9 @@ async def test_diagnostics_of_an_entry_not_loaded(
 ) -> None:
     entry = make_entry([TEMPO_CONTRACT])
     entry.add_to_hass(hass)
-    with patch.object(
-        get_instance(hass), "async_get_commit_future", return_value=busy_recorder(hass)
+    with patch(
+        "custom_components.electricity_contracts.comparison._commit_future",
+        return_value=busy_recorder(hass),
     ):
         await hass.config_entries.async_setup(entry.entry_id)
         await hass.async_block_till_done()

@@ -28,6 +28,7 @@ from custom_components.electricity_contracts.comparison import (
 )
 from custom_components.electricity_contracts.const import (
     DOMAIN,
+    PRICING_MANUAL,
     SERVICE_COMPARE,
 )
 
@@ -38,6 +39,7 @@ from .conftest import (
     Sources,
     busy_recorder,
     contract_subentry,
+    idle_recorder,
     make_entry,
     manual_contract,
     manual_period,
@@ -48,6 +50,8 @@ FIRST_HOUR = datetime(2026, 3, 1, tzinfo=UTC)
 END = datetime(2026, 3, 3, tzinfo=UTC)  # after the last of the 48 hours
 # Prices of the offer from the second day: the first one has none.
 LATE_PRICES = manual_contract(manual_period("2026-03-02"))
+
+COMMIT = "custom_components.electricity_contracts.comparison._commit_future"
 
 
 async def setup_entry(hass: HomeAssistant, entry: MockConfigEntry) -> MockConfigEntry:
@@ -335,21 +339,17 @@ async def test_missing_regulated_price_repair(
 
 
 async def test_waiting_for_a_busy_recorder(hass: HomeAssistant) -> None:
-    recorder = get_instance(hass)
-    with patch.object(recorder, "async_get_commit_future", return_value=None):
-        assert await async_wait_for_recorder(hass)
-    with patch.object(
-        recorder, "async_get_commit_future", return_value=busy_recorder(hass)
-    ):
+    # Even with nothing queued: the recorder may still run its last task.
+    assert get_instance(hass).async_get_commit_future() is None
+    assert await async_wait_for_recorder(hass)
+    with patch(COMMIT, return_value=busy_recorder(hass)):
         assert not await async_wait_for_recorder(hass)
 
 
 async def test_no_wait_while_home_assistant_starts(hass: HomeAssistant) -> None:
     # The recorder only commits once started: waiting would hold the startup up.
     hass.set_state(CoreState.starting)
-    with patch.object(
-        get_instance(hass), "async_get_commit_future", return_value=busy_recorder(hass)
-    ):
+    with patch(COMMIT, return_value=busy_recorder(hass)):
         assert await async_wait_for_recorder(hass)
 
 
@@ -389,13 +389,9 @@ async def test_setup_retries_while_the_recorder_is_busy(
 ) -> None:
     entry = make_entry([TEMPO_CONTRACT])
     entry.add_to_hass(hass)
-    futures = iter([None] * idle_waits)
+    futures = iter([idle_recorder(hass) for _ in range(idle_waits)])
     busy = busy_recorder(hass)
-    with patch.object(
-        get_instance(hass),
-        "async_get_commit_future",
-        side_effect=lambda: next(futures, busy),
-    ):
+    with patch(COMMIT, side_effect=lambda _hass: next(futures, busy)):
         await hass.config_entries.async_setup(entry.entry_id)
         await hass.async_block_till_done()
     assert entry.state is ConfigEntryState.SETUP_RETRY
@@ -413,3 +409,22 @@ def test_day_accepts_the_bounds(day: str) -> None:
 def test_day_refuses_what_is_out_of_bounds(day: str) -> None:
     with pytest.raises(vol.Invalid):
         DAY(day)
+
+
+@pytest.mark.usefixtures("statistic", "sources")
+async def test_contract_in_force_without_prices_leaves_the_others(
+    hass: HomeAssistant,
+) -> None:
+    # The contract in force has no price yet: nothing of it is costed.
+    offer = contract_subentry(
+        "Offer",
+        uid="offer001",
+        kind=ContractKind.BASE,
+        pricing=PRICING_MANUAL,
+        active_from="2024-01-01",
+    )
+    entry = await setup_entry(hass, make_entry([offer, BASE_CONTRACT]))
+    response = await compare(hass, entry, "2026-03-01", "2026-03-02")
+    assert [item["name"] for item in response["contracts"]] == ["Base"]
+    assert response["contracts"][0]["energy"] > 0
+    assert response["actual"] is None

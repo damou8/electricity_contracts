@@ -5,7 +5,11 @@ from typing import Any
 
 import pytest
 
-from custom_components.electricity_contracts.insights import line_heating, weather_fit
+from custom_components.electricity_contracts.insights import (
+    _whole,
+    line_heating,
+    weather_fit,
+)
 
 FIRST = date(2026, 1, 1)
 
@@ -152,3 +156,18 @@ def test_a_curve_over_a_long_cold_range() -> None:
         pytest.approx(2.0),
         pytest.approx(0.02),
     )
+
+
+@pytest.mark.parametrize(
+    ("day", "hours", "whole"),
+    [
+        pytest.param(date(2026, 3, 2), 24, True, id="day"),
+        # A first day that starts at noon would look like a warm day.
+        pytest.param(date(2026, 3, 2), 12, False, id="cut_short"),
+        pytest.param(date(2026, 3, 29), 23, True, id="summer_time"),
+        pytest.param(date(2026, 10, 25), 24, False, id="winter_time_missing_one"),
+        pytest.param(date(2026, 10, 25), 25, True, id="winter_time"),
+    ],
+)
+def test_only_whole_days_are_fitted(day: date, hours: int, *, whole: bool) -> None:
+    assert _whole(day, {"hours": hours}) is whole
