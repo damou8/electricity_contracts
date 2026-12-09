@@ -17,9 +17,7 @@ from elec_tariffs import (
 from homeassistant.components.recorder.statistics import (
     StatisticsRow,
     get_metadata,
-    statistics_during_period,
 )
-from homeassistant.const import UnitOfEnergy, UnitOfTemperature
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers import device_registry as dr
@@ -27,21 +25,37 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.recorder import get_instance
 from homeassistant.util import dt as dt_util
 
-from .comparison import day_start, hourly_changes, narrow_window
+from .comparison import narrow_window
 from .const import CONF_WEATHER, FRANCE_TIME_ZONE
 from .coordinator import ElectricityContractsConfigEntry
-from .costing import hourly_rows
+from .costing import hourly_rows, rounded
 from .data import (
     Contract,
     Heating,
     contracts,
     gas_contracts,
     in_force,
+    period_on,
     price_periods,
     source_statistic,
 )
-from .insights import DEGREE_DAY_BASE, daily_means, line_heating, weather_fit
+from .insights import (
+    DEGREE_DAY_BASE,
+    daily_means,
+    line_heating,
+    new_profile,
+    profile_means,
+    weather_fit,
+)
 from .prices import GasPricer, HourlyPrices, hourly_prices, price_entities
+from .readers import (
+    day_start,
+    energy_changes,
+    hourly_changes,
+    local_day,
+    local_time,
+    temperature_means,
+)
 from .weather import outdoor_fill, outdoor_ids, outdoor_rows, outdoor_statistic
 
 # kWh below which a day is taken as costed in full.
@@ -53,10 +67,6 @@ _YEAR = timedelta(days=365)
 _MIN_WARM_DAYS = 7
 _WARM_DAY_WATER = 2.0
 """A warm day is all hot water up to this many times the water of a day."""
-
-
-def _local(timestamp: float) -> datetime:
-    return dt_util.utc_from_timestamp(timestamp).astimezone(FRANCE_TIME_ZONE)
 
 
 @dataclass(kw_only=True)
@@ -85,9 +95,7 @@ class _Usage:
     """Days, hours of the day and tranches of one or several statistics."""
 
     days: dict[date, _Day] = field(default_factory=dict)
-    hours: list[list[float]] = field(
-        default_factory=lambda: [[0.0, 0] for _ in range(24)]
-    )
+    hours: list[list[float]] = field(default_factory=new_profile)
     hourly_days: set[date] = field(default_factory=set)
     tranches: dict[str, list[float]] = field(default_factory=dict)
 
@@ -169,9 +177,7 @@ class _Pricer:
         contract = in_force(self._contracts, today)
         if contract is None:
             return None
-        period = next(
-            (item for item in self._periods[contract.uid] if item.covers(today)), None
-        )
+        period = period_on(self._periods[contract.uid], today)
         return (contract, period) if period is not None else None
 
     def gas_today(self, today: date) -> float | None:
@@ -228,9 +234,7 @@ def _usage(
             continue
         for tranche, (energy, cost) in costed.items():
             day.cost += cost
-            item = usage.tranches.setdefault(tranche, [0.0, 0.0])
-            item[0] += energy
-            item[1] += cost
+            _add_tranche(usage.tranches, tranche, energy, cost)
     for start, kwh in daily.items():
         local = start.astimezone(FRANCE_TIME_ZONE)
         day = usage.day(local.date())
@@ -315,10 +319,10 @@ def _house(
     days: dict[date, _Day] = {}
     hours: dict[datetime, float] = {}
     for timestamp, energy in rows.get(energy_id, []):
-        days.setdefault(_local(timestamp).date(), _Day()).energy += energy
+        days.setdefault(local_time(timestamp).date(), _Day()).energy += energy
         hours[datetime.fromtimestamp(timestamp, UTC)] = energy
     for timestamp, cost in rows.get(cost_id, []):
-        days.setdefault(_local(timestamp).date(), _Day()).cost += cost
+        days.setdefault(local_time(timestamp).date(), _Day()).cost += cost
     return days, hours
 
 
@@ -385,12 +389,12 @@ def _split(  # noqa: PLR0913 - the usage, its water and what each day is shown w
             {
                 "date": day.isoformat(),
                 "color": calendar[day].value if day in calendar else None,
-                "temperature": _round(outdoor.get(day), 1),
-                "indoor": _round(indoor.get(day), 1),
+                "temperature": rounded(outdoor.get(day), 1),
+                "indoor": rounded(indoor.get(day), 1),
                 "heating": round(heat_energy, 3),
-                "heating_cost": _round(heat_cost, 2),
+                "heating_cost": rounded(heat_cost, 2),
                 "water": round(water_energy, 3),
-                "water_cost": _round(water_cost, 2),
+                "water_cost": rounded(water_cost, 2),
             }
         )
     return split
@@ -403,6 +407,16 @@ def counted_days(
     return {day: temperature for day, temperature in outdoor.items() if day in house}
 
 
+def _heating_by_day(
+    weather: dict[str, Any], temperatures: dict[date, float]
+) -> dict[date, float]:
+    """Return the heating the fit gives each day, from its outdoor mean."""
+    return {
+        day: line_heating(weather, weather["base"] - temperature)
+        for day, temperature in temperatures.items()
+    }
+
+
 def _estimated(
     weather: dict[str, Any], outdoor: dict[date, float], house: dict[date, _Day]
 ) -> dict[str, Any]:
@@ -412,20 +426,26 @@ def _estimated(
     price are those of the same days.
     """
     counted = counted_days(outdoor, house)
-    energy = sum(
-        line_heating(weather, weather["base"] - temperature)
-        for temperature in counted.values()
-    )
+    energy = sum(_heating_by_day(weather, counted).values())
     house_energy = sum(house[day].energy for day in counted)
     house_cost = sum(house[day].cost for day in counted)
     price = house_cost / house_energy if house_energy > 0 else None
     return {
         "heating": round(energy, 3),
-        "heating_cost": _round(energy * price, 2) if price is not None else None,
+        "heating_cost": rounded(energy * price, 2) if price is not None else None,
         "share": (
             round(min(1.0, energy / house_energy), 4) if house_energy > 0 else None
         ),
     }
+
+
+def _add_tranche(
+    tranches: dict[str, list[float]], tranche: str, energy: float, cost: float
+) -> None:
+    """Add the kWh and cost of an hour to the totals of its tranche."""
+    item = tranches.setdefault(tranche, [0.0, 0.0])
+    item[0] += energy
+    item[1] += cost
 
 
 def _tranches_of(
@@ -436,9 +456,7 @@ def _tranches_of(
     for hour, kwh in hours.items():
         if (costed := pricer.electricity(hour, kwh)) is not None:
             for tranche, (energy, cost) in costed.items():
-                item = tranches.setdefault(tranche, [0.0, 0.0])
-                item[0] += energy
-                item[1] += cost
+                _add_tranche(tranches, tranche, energy, cost)
     return tranches
 
 
@@ -524,7 +542,7 @@ class _Answer:
                 weather=weather,
                 estimated=(
                     _estimated(weather, self.outdoor, self.house)
-                    if weather is not None and _fitted(weather)
+                    if weather is not None and fitted(weather)
                     else None
                 ),
                 off_peak=_off_peak_share(_tranches_of(self.house_hours, self.pricer)),
@@ -621,7 +639,7 @@ class _Answer:
             {
                 "water_measured": water is not None,
                 "water_split": water is not None or water_per_day is not None,
-                "water_per_day": _round(water_per_day, 2),
+                "water_per_day": rounded(water_per_day, 2),
                 "water_warm_from": warm_from if water_per_day is not None else None,
                 # The hot water is gas, outside the electricity bill.
                 "water_gas": water_gas,
@@ -664,14 +682,7 @@ class _Answer:
                         for tranche, item in usage.tranches.items()
                     }
                 ),
-                "profile": (
-                    [
-                        round(total / count, 4) if count else None
-                        for total, count in usage.hours
-                    ]
-                    if usage.hourly_days
-                    else None
-                ),
+                "profile": (profile_means(usage.hours) if usage.hourly_days else None),
             }
         )
         return answer
@@ -724,11 +735,11 @@ class _Answer:
             "tranches": None,
             "profile": None,
             "weather": weather,
-            "average_price": _round(average, 4),
+            "average_price": rounded(average, 4),
             "simulator": {
-                "indoor": _round(self._heated_indoor(weather), 1),
-                "outdoor": _round(sum(outdoor) / len(outdoor), 1) if outdoor else None,
-                "off_peak_share": _round(off_peak, 4),
+                "indoor": rounded(self._heated_indoor(weather), 1),
+                "outdoor": rounded(sum(outdoor) / len(outdoor), 1) if outdoor else None,
+                "off_peak_share": rounded(off_peak, 4),
                 "kind": contract[0].kind.value if contract else None,
                 "prices": (
                     {
@@ -743,7 +754,8 @@ class _Answer:
         }
 
 
-def _fitted(weather: dict[str, Any] | None) -> bool:
+def fitted(weather: dict[str, Any] | None) -> bool:
+    """Tell whether the weather fit found heating that grows as it gets colder."""
     return weather is not None and weather["slope"] is not None and weather["slope"] > 0
 
 
@@ -858,11 +870,6 @@ async def async_before_heaters(
     return before, unestimated
 
 
-def local_day(moment: datetime) -> date:
-    """Return the day of a moment in France."""
-    return moment.astimezone(FRANCE_TIME_ZONE).date()
-
-
 async def async_linky_heating(
     hass: HomeAssistant,
     entry: ElectricityContractsConfigEntry,
@@ -889,24 +896,12 @@ async def async_linky_heating(
     def read() -> tuple[dict[date, float], dict[date, float], dict[date, float]]:
         energy = {
             _day_of(row["start"]): row.get("change") or 0.0
-            for row in statistics_during_period(
-                hass,
-                since,
-                until,
-                {source_id},
-                "day",
-                {"energy": UnitOfEnergy.KILO_WATT_HOUR},
-                {"change"},
-            ).get(source_id, [])
+            for row in energy_changes(hass, since, until, {source_id}, "day").get(
+                source_id, []
+            )
         }
-        temperatures = statistics_during_period(
-            hass,
-            since,
-            until,
-            {*outdoor_ids(entry), *heating.indoor},
-            "day",
-            {"temperature": UnitOfTemperature.CELSIUS},
-            {"mean"},
+        temperatures = temperature_means(
+            hass, since, until, {*outdoor_ids(entry), *heating.indoor}, "day"
         )
         indoor: dict[date, list[float]] = {}
         for statistic_id in heating.indoor:
@@ -935,7 +930,7 @@ async def async_linky_heating(
         },
         outdoor,
     )
-    if not _fitted(weather):
+    if not fitted(weather):
         return None
     counted = {
         day: outdoor[day]
@@ -944,10 +939,7 @@ async def async_linky_heating(
     }
     if not counted:
         return None
-    days = {
-        day: line_heating(weather, weather["base"] - value)
-        for day, value in counted.items()
-    }
+    days = _heating_by_day(weather, counted)
     return {
         "start": min(counted).isoformat(),
         "end": (end_day - timedelta(days=1)).isoformat(),
@@ -961,7 +953,7 @@ async def async_linky_heating(
         "estimated_days": [
             {
                 "date": day.isoformat(),
-                "temperature": _round(counted[day], 1),
+                "temperature": rounded(counted[day], 1),
                 "heating": round(kwh, 3),
             }
             for day, kwh in days.items()
@@ -1006,15 +998,7 @@ async def async_heating_between(
             return _Read(energy={}, house={}, temperatures={}, metadata={})
         return _Read(
             energy=(
-                statistics_during_period(
-                    hass,
-                    start,
-                    end,
-                    set(measured),
-                    "hour",
-                    {"energy": UnitOfEnergy.KILO_WATT_HOUR},
-                    {"change"},
-                )
+                energy_changes(hass, start, end, set(measured), "hour")
                 if measured
                 else {}
             ),
@@ -1022,15 +1006,7 @@ async def async_heating_between(
             if house_ids
             else {},
             temperatures=(
-                statistics_during_period(
-                    hass,
-                    start,
-                    end,
-                    set(temperatures),
-                    "hour",
-                    {"temperature": UnitOfTemperature.CELSIUS},
-                    {"mean"},
-                )
+                temperature_means(hass, start, end, set(temperatures), "hour")
                 if temperatures
                 else {}
             ),
@@ -1046,23 +1022,11 @@ async def async_heating_between(
     def read_year() -> dict[str, Any]:
         since = end - _YEAR
         return {
-            "year_energy": statistics_during_period(
-                hass,
-                since,
-                end,
-                set(heating.statistics),
-                "day",
-                {"energy": UnitOfEnergy.KILO_WATT_HOUR},
-                {"change"},
+            "year_energy": energy_changes(
+                hass, since, end, set(heating.statistics), "day"
             ),
-            "year_temperature": statistics_during_period(
-                hass,
-                since,
-                end,
-                set(outdoor_ids(entry)),
-                "day",
-                {"temperature": UnitOfTemperature.CELSIUS},
-                {"mean"},
+            "year_temperature": temperature_means(
+                hass, since, end, set(outdoor_ids(entry)), "day"
             ),
         }
 
@@ -1080,7 +1044,3 @@ async def async_heating_between(
 def _day_of(timestamp: float) -> date:
     """Return the day a daily row of the recorder stands for, in its time zone."""
     return dt_util.as_local(datetime.fromtimestamp(timestamp, UTC)).date()
-
-
-def _round(value: float | None, digits: int) -> float | None:
-    return round(value, digits) if value is not None else None

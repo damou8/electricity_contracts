@@ -36,8 +36,6 @@ from homeassistant.components.recorder.models import (
 )
 from homeassistant.components.recorder.statistics import (
     async_add_external_statistics,
-    get_last_statistics,
-    get_metadata,
     statistics_during_period,
 )
 from homeassistant.config_entries import ConfigEntry
@@ -60,11 +58,13 @@ from .costing import (
 from .data import (
     Contract,
     format_time_range,
+    in_language,
     price_periods,
     source_object,
     source_statistic,
 )
 from .prices import first_statistic_hour, hourly_prices
+from .readers import hour_sums, last_rows, statistic_metadata
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -72,7 +72,6 @@ _LOGGER = logging.getLogger(__name__)
 COSTING_VERSION = 4
 STATE_VERSION = 1
 ACTUAL = "actual"
-_HOUR = timedelta(hours=1)
 _EPOCH = datetime(2000, 1, 1, tzinfo=UTC)
 # How far before the last hour written to read the source again, so that a daily
 # row can be told from an hourly one by the rows around it.
@@ -289,9 +288,8 @@ class StatisticsWriter:
         self._state = _State()
         self._recompute_all = False
         self._stopped = False
-        language = hass.config.language.split("-")[0]
-        self._names = _NAMES.get(language, _NAMES["en"])
-        self._tranche_names = _TRANCHE_NAMES.get(language, _TRANCHE_NAMES["en"])
+        self._names = in_language(hass, _NAMES)
+        self._tranche_names = in_language(hass, _TRANCHE_NAMES)
         self._currency = CURRENCY
 
     async def async_load(self) -> None:
@@ -638,14 +636,7 @@ class StatisticsWriter:
             return False
         start = datetime.fromtimestamp(state.source_start, UTC)
         rows = await get_instance(self.hass).async_add_executor_job(
-            statistics_during_period,
-            self.hass,
-            start,
-            start + _HOUR,
-            {self.source_id},
-            "hour",
-            None,
-            {"sum"},
+            hour_sums, self.hass, start, {self.source_id}
         )
         series = rows.get(self.source_id)
         current = series[0].get("sum") if series else None
@@ -666,22 +657,13 @@ class StatisticsWriter:
         recorder = get_instance(self.hass)
         main = series.statistics[-1].statistic_id
         last = await recorder.async_add_executor_job(
-            lambda: get_last_statistics(
-                self.hass, 1, main, convert_units=False, types={"sum"}
-            )
+            last_rows, self.hass, main, 1, {"sum"}
         )
-        if not last.get(main):
+        if not last:
             return None, {}
-        start = datetime.fromtimestamp(last[main][0]["start"], UTC)
+        start = datetime.fromtimestamp(last[0]["start"], UTC)
         rows = await recorder.async_add_executor_job(
-            statistics_during_period,
-            self.hass,
-            start,
-            start + _HOUR,
-            set(series.ids),
-            "hour",
-            None,
-            {"sum"},
+            hour_sums, self.hass, start, set(series.ids)
         )
         sums: dict[str, float] = {}
         for statistic_id in series.ids:
@@ -706,12 +688,12 @@ class StatisticsWriter:
         source_id = self.source_id
         assert source_id is not None
         recorder = get_instance(self.hass)
-        metadata = await recorder.async_add_executor_job(
-            lambda: get_metadata(self.hass, statistic_ids={source_id})
+        meta = await recorder.async_add_executor_job(
+            statistic_metadata, self.hass, source_id
         )
-        if source_id not in metadata:
+        if meta is None:
             return [], None
-        unit = metadata[source_id][1]["unit_of_measurement"]
+        unit = meta["unit_of_measurement"]
         convert = EnergyConverter.converter_factory(unit, UnitOfEnergy.KILO_WATT_HOUR)
         start = after - _LOOKBACK if after else _EPOCH
         rows = await recorder.async_add_executor_job(

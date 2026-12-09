@@ -22,15 +22,13 @@ from pytest_homeassistant_custom_component.components.recorder.common import (
     async_wait_recording_done,
 )
 
-from custom_components.electricity_contracts.comparison import (
-    DAY,
-    async_wait_for_recorder,
-)
+from custom_components.electricity_contracts.comparison import DAY
 from custom_components.electricity_contracts.const import (
     DOMAIN,
     PRICING_MANUAL,
     SERVICE_COMPARE,
 )
+from custom_components.electricity_contracts.readers import async_wait_for_recorder
 
 from .conftest import (
     BASE_CONTRACT,
@@ -51,7 +49,7 @@ END = datetime(2026, 3, 3, tzinfo=UTC)  # after the last of the 48 hours
 # Prices of the offer from the second day: the first one has none.
 LATE_PRICES = manual_contract(manual_period("2026-03-02"))
 
-COMMIT = "custom_components.electricity_contracts.comparison._commit_future"
+COMMIT = "custom_components.electricity_contracts.readers._commit_future"
 
 
 async def setup_entry(hass: HomeAssistant, entry: MockConfigEntry) -> MockConfigEntry:

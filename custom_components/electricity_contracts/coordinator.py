@@ -29,9 +29,6 @@ from elec_tariffs import (
     season_bounds,
     season_of,
 )
-from homeassistant.components.recorder.statistics import (
-    get_last_statistics,
-)
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
@@ -42,7 +39,6 @@ from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
 
-from .comparison import async_wait_for_recorder
 from .const import (
     CONF_RTE_CLIENT_ID,
     CONF_RTE_CLIENT_SECRET,
@@ -63,6 +59,7 @@ from .data import (
     gas_contracts,
     source_statistic,
 )
+from .readers import HOUR, async_wait_for_recorder, last_rows
 from .statistics import (
     ClearFailedError,
     CostingStatus,
@@ -79,7 +76,6 @@ SOURCE_TEMPO = "tempo"
 SOURCE_PRICES = "prices"
 SOURCE_WEATHER = "weather"
 SOURCE_GAS = "gas_prices"
-_HOUR = timedelta(hours=1)
 
 type ElectricityContractsConfigEntry = ConfigEntry[ElectricityContractsCoordinator]
 type PricesKey = tuple[ContractKind, int]
@@ -330,8 +326,7 @@ class ElectricityContractsCoordinator(DataUpdateCoordinator[ElectricityContracts
         if self.statistic_id:
             return [self.statistic_id]
         heating = Heating.from_options(self.config_entry.options, outdoor=None)
-        water = [heating.water_statistic] if heating.water_statistic else []
-        return [*heating.statistics, *water]
+        return heating.read_statistics
 
     async def _async_first_day(self) -> date:
         """Return the day of the first hour of data, or today if none."""
@@ -364,14 +359,11 @@ class ElectricityContractsCoordinator(DataUpdateCoordinator[ElectricityContracts
             return None
         last = await get_instance(self.hass).async_add_executor_job(
             lambda: [
-                get_last_statistics(
-                    self.hass, 1, statistic_id, convert_units=False, types={"sum"}
-                ).get(statistic_id)
-                for statistic_id in ids
+                last_rows(self.hass, statistic_id, 1, {"sum"}) for statistic_id in ids
             ]
         )
         starts = [rows[0]["start"] for rows in last if rows]
-        return datetime.fromtimestamp(max(starts), UTC) + _HOUR if starts else None
+        return datetime.fromtimestamp(max(starts), UTC) + HOUR if starts else None
 
     async def _async_update_data(self) -> ElectricityContractsData:
         """Fetch what is missing, then cost the hours not costed yet."""
@@ -625,9 +617,13 @@ class ElectricityContractsCoordinator(DataUpdateCoordinator[ElectricityContracts
 
     @staticmethod
     def _seasons(first_day: date, today: date) -> list[str]:
-        first = int(season_of(first_day)[:4])
-        last = int(season_of(today)[:4])
-        return [f"{year}-{year + 1}" for year in range(first, last + 1)]
+        seasons: list[str] = []
+        last = season_of(today)
+        day = first_day
+        while (season := season_of(day)) <= last:
+            seasons.append(season)
+            day = season_bounds(season)[1] + timedelta(days=1)
+        return seasons
 
     def _season_needs_fetch(
         self, season: str, start: date, end: date, now: datetime

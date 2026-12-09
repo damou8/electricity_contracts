@@ -1,6 +1,6 @@
 """Typed view of the configuration kept in the config entry and its subentries."""
 
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from datetime import date, time
 from typing import Any
@@ -57,6 +57,7 @@ from .const import (
     SUBENTRY_CONTRACT,
     SUBENTRY_GAS_CONTRACT,
 )
+from .costing import day_in_force
 
 
 def source_statistic(entry: ConfigEntry) -> str | None:
@@ -218,16 +219,26 @@ def contracts(entry: ConfigEntry) -> list[Contract]:
     ]
 
 
+def in_language[T](hass: HomeAssistant, texts: Mapping[str, T]) -> T:
+    """Pick the text in the server's language, English if it has none."""
+    return texts.get(hass.config.language.split("-")[0], texts["en"])
+
+
 def in_force(entry_contracts: list[Contract], day: date) -> Contract | None:
     """Return the contract that was in force on `day`, if any."""
-    for contract in entry_contracts:
-        if (
-            contract.active_from is not None
-            and contract.active_from <= day
-            and (contract.active_to is None or contract.active_to >= day)
-        ):
-            return contract
-    return None
+    return next(
+        (
+            contract
+            for contract in entry_contracts
+            if day_in_force(day, contract.active_from, contract.active_to)
+        ),
+        None,
+    )
+
+
+def period_on(periods: Iterable[PricePeriod], day: date) -> PricePeriod | None:
+    """Return the price period that covers `day`, if any."""
+    return next((item for item in periods if item.covers(day)), None)
 
 
 def price_periods(
@@ -302,6 +313,12 @@ class Heating:
             indoor=tuple(options.get(CONF_INDOOR_TEMPERATURES) or ()),
             outdoor=outdoor,
         )
+
+    @property
+    def read_statistics(self) -> list[str]:
+        """The heating statistics and the water's: the ones read as consumption."""
+        water = [self.water_statistic] if self.water_statistic else []
+        return [*self.statistics, *water]
 
     @property
     def measured(self) -> bool:
