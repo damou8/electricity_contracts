@@ -2938,8 +2938,6 @@ class ElectricityContractsPanel extends HTMLElement {
     frame.format = format;
     frame.stacked = stacked;
     const { root, margin, plotHeight, x, y, band } = frame;
-    const wash = s("rect", { y: margin.top, height: plotHeight, width: band, style: { fill: "var(--ec-wash)", visibility: "hidden" } });
-    root.insertBefore(wash, root.firstChild);
     // The series a partial month hatches: the actual cost, or the consumption
     // without the heating detail, each in its own color.
     const number = (this._patterns = (this._patterns || 0) + 1);
@@ -2995,35 +2993,15 @@ class ElectricityContractsPanel extends HTMLElement {
       });
     });
     root.append(marks);
-    const tooltip = h("div", { class: "tooltip", hidden: true });
-    const hits = s("g");
-    items.forEach((bucket, index) => {
-      const show = () => {
-        wash.setAttribute("x", x(index) - band / 2);
-        wash.style.visibility = "visible";
-        this._showTooltip(tooltip, frame, index, series, x(index));
-      };
-      const hide = () => {
-        wash.style.visibility = "hidden";
-        tooltip.hidden = true;
-      };
-      hits.append(
-        s("rect", {
-          class: "hit",
-          x: x(index) - band / 2,
-          y: margin.top,
-          width: band,
-          height: plotHeight,
-          tabindex: 0,
-          "aria-label": this._bucketLabel(bucket.start, true, buckets.monthly),
-          onpointerenter: show,
-          onpointerleave: hide,
-          onfocus: show,
-          onblur: hide,
-        }),
-      );
+    const tooltip = this._bandHits(root, {
+      x: (index) => x(index) - band / 2,
+      band,
+      top: margin.top,
+      height: plotHeight,
+      count: items.length,
+      label: (index) => this._bucketLabel(items[index].start, true, buckets.monthly),
+      rows: (index) => this._tooltipContent(frame, index, series),
     });
-    root.append(hits);
     container.replaceChildren(root, tooltip);
     return frame;
   }
@@ -3116,6 +3094,16 @@ class ElectricityContractsPanel extends HTMLElement {
   }
 
   _showTooltip(tooltip, frame, index, series, anchor) {
+    tooltip.replaceChildren(...this._tooltipContent(frame, index, series));
+    tooltip.hidden = false;
+    const width = tooltip.offsetWidth;
+    const left = anchor + 12 + width > frame.width ? anchor - 12 - width : anchor + 12;
+    tooltip.style.left = `${Math.max(0, left)}px`;
+    tooltip.style.top = `${frame.margin.top}px`;
+  }
+
+  // The head and the rows of the tooltip of a bucket: each series, and the temperature.
+  _tooltipContent(frame, index, series) {
     const bucket = frame.buckets.items[index];
     const format = frame.format || ((amount) => this._money(amount));
     const items = [...series].map((item) => ({ item, value: item.values[index] }));
@@ -3136,12 +3124,7 @@ class ElectricityContractsPanel extends HTMLElement {
       rows.push(h("div", { class: "row" }, h("span", { class: "line-key", style: { background: frame.temperatureColor || "var(--ec-s2)" } }), h("strong", {}, this._degrees(temperature)), h("span", {}, this._t("temperature"))));
     }
     const total = frame.stacked ? ` · ${format(items.reduce((sum, { value }) => sum + (value || 0), 0))}` : "";
-    tooltip.replaceChildren(h("div", { class: "head" }, `${this._bucketLabel(bucket.start, true, frame.monthly)}${total}`), ...rows);
-    tooltip.hidden = false;
-    const width = tooltip.offsetWidth;
-    const left = anchor + 12 + width > frame.width ? anchor - 12 - width : anchor + 12;
-    tooltip.style.left = `${Math.max(0, left)}px`;
-    tooltip.style.top = `${frame.margin.top}px`;
+    return [h("div", { class: "head" }, `${this._bucketLabel(bucket.start, true, frame.monthly)}${total}`), ...rows];
   }
 
   _seriesTable(value, withActual, contracts = this._data.contracts, extra = null, format = (amount) => this._money(amount), buckets = this._data.series) {
@@ -3588,8 +3571,9 @@ class ElectricityContractsPanel extends HTMLElement {
   }
 
   // The pointer and keyboard layer of a chart of bands: the band under the
-  // pointer or the focus is washed and described in a tooltip.
-  _bandHits(root, { x, band, top, height, count, head, value }) {
+  // pointer or the focus is washed and described in a tooltip: a head and a
+  // value, or the `rows` of a tooltip with `label` for the screen readers.
+  _bandHits(root, { x, band, top, height, count, head, value, label = (index) => `${head(index)}, ${value(index)}`, rows = (index) => [h("div", { class: "head" }, head(index)), h("div", { class: "row" }, h("strong", {}, value(index)))] }) {
     const width = Number(root.getAttribute("width"));
     const wash = s("rect", { y: top, width: band, height, style: { fill: "var(--ec-wash)", visibility: "hidden" } });
     root.insertBefore(wash, root.firstChild);
@@ -3599,7 +3583,7 @@ class ElectricityContractsPanel extends HTMLElement {
       const show = () => {
         wash.setAttribute("x", x(index));
         wash.style.visibility = "visible";
-        tooltip.replaceChildren(h("div", { class: "head" }, head(index)), h("div", { class: "row" }, h("strong", {}, value(index))));
+        tooltip.replaceChildren(...rows(index));
         tooltip.hidden = false;
         const center = x(index) + band / 2;
         const left = center + 12 + tooltip.offsetWidth > width ? center - 12 - tooltip.offsetWidth : center + 12;
@@ -3618,7 +3602,7 @@ class ElectricityContractsPanel extends HTMLElement {
           width: band,
           height,
           tabindex: 0,
-          "aria-label": `${head(index)}, ${value(index)}`,
+          "aria-label": label(index),
           onpointerenter: show,
           onpointerleave: hide,
           onfocus: show,
