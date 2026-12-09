@@ -47,6 +47,11 @@ class ContractTotals:
         """Variable and fixed cost."""
         return self.variable + self.fixed
 
+    @property
+    def average_price(self) -> float | None:
+        """Total cost per kWh, None without consumption."""
+        return self.total / self.energy if self.energy else None
+
 
 @dataclass(frozen=True, kw_only=True)
 class ActualTotals:
@@ -60,6 +65,11 @@ class ActualTotals:
     def total(self) -> float:
         """Variable and fixed cost."""
         return self.variable + self.fixed
+
+    @property
+    def average_price(self) -> float | None:
+        """Total cost per kWh, None without consumption."""
+        return self.total / self.energy if self.energy else None
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -489,6 +499,7 @@ def comparison_response(comparison: Comparison) -> dict[str, Any]:
             "variable_cost": round(item.variable, 2),
             "fixed_cost": round(item.fixed, 2),
             "total_cost": round(item.total, 2),
+            "average_price": _round(item.average_price, 4),
             "tranches": {
                 tranche.value: {"energy": round(energy, 3), "cost": round(cost, 2)}
                 for tranche, (energy, cost) in (item.tranches or {}).items()
@@ -508,6 +519,7 @@ def comparison_response(comparison: Comparison) -> dict[str, Any]:
                 "variable_cost": round(actual.variable, 2),
                 "fixed_cost": round(actual.fixed, 2),
                 "total_cost": round(actual.total, 2),
+                "average_price": _round(actual.average_price, 4),
             }
             if actual is not None
             else None
