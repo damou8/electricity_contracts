@@ -21,7 +21,6 @@ from homeassistant.helpers.storage import Store
 from .comparison import day_start
 from .const import DOMAIN
 from .coordinator import ElectricityContractsConfigEntry
-from .data import Heating
 from .heating import (
     async_before_heaters,
     async_heaters_start,
@@ -319,9 +318,6 @@ async def async_dpe(
     answer = await async_heating_between(
         hass, entry=entry, start=first, end=end_at, weather_days=True
     )
-    # What `dpe_label` counts hot water from; the heating command doesn't give it.
-    options = Heating.from_options(entry.options, outdoor=None)
-    answer["with_water"] = options.with_water or options.water_statistic is not None
     # Before the window, the Linky's days, when the heating is electric.
     begin = first
     unestimated = None

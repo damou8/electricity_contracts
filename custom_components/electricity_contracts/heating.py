@@ -709,6 +709,8 @@ class _Answer:
         return {
             "measured": heating.measured,
             "gas": heating.gas,
+            # Read by the DPE label, not by the page.
+            "with_water": heating.with_water or heating.water_statistic is not None,
             "water_measured": False,
             "water_split": False,
             "water_per_day": None,
