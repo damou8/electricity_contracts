@@ -93,7 +93,7 @@ async def test_entries(hass: HomeAssistant, hass_ws_client: WebSocketGenerator) 
                     "official": True,
                     "pricing": "official",
                     "kva": 6,
-                    "off_peak": [],
+                    "off_peak": ["22:00-06:00"],
                     "weekend_off_peak": False,
                     "active_from": "2024-01-01",
                     "active_to": None,

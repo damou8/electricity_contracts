@@ -4,7 +4,7 @@ from datetime import date, datetime, timedelta
 from typing import Any
 
 import probatio as vol
-from elec_tariffs import PricePeriod
+from elec_tariffs import TEMPO_OFF_PEAK, ContractKind, PricePeriod
 from homeassistant.components.recorder.statistics import get_last_statistics
 from homeassistant.components.websocket_api import async_register_command
 from homeassistant.components.websocket_api.connection import ActiveConnection
@@ -134,7 +134,15 @@ def _contract(
             else None
         ),
         "kva": contract.kva,
-        "off_peak": [format_time_range(item) for item in contract.rules.off_peak],
+        # Tempo's off-peak hours are the same for everyone, not in its rules.
+        "off_peak": [
+            format_time_range(item)
+            for item in (
+                TEMPO_OFF_PEAK
+                if contract.kind is ContractKind.TEMPO
+                else contract.rules.off_peak
+            )
+        ],
         "weekend_off_peak": contract.rules.weekend_off_peak,
         "active_from": (
             contract.active_from.isoformat() if contract.active_from else None

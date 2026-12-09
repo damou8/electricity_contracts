@@ -5,10 +5,12 @@ from datetime import date, datetime, timedelta
 from typing import Any
 
 from elec_tariffs import (
+    TEMPO_OFF_PEAK,
     ContractKind,
     TempoColor,
     Tranche,
     fixed_cost_per_day,
+    is_off_peak,
     season_bounds,
     season_of,
 )
@@ -41,8 +43,6 @@ from .data import (
 from .outlook import RED_DAYS, WHITE_DAYS, placed_days
 from .weather import outdoor_ids, outdoor_rows, outdoor_statistic
 
-# Tempo's peak hours, also used to tell day from night for the other contracts.
-_PEAK_HOURS = range(6, 22)
 _ESTIMATE_WEEKS = 8
 # What keeps running: the lowest hour between 3:00 and 5:00 of the quiet nights.
 _BASELOAD_HOURS = (3, 4)
@@ -176,7 +176,7 @@ async def async_insights(
         )
         day["energy"] += energy
         day["hours"] += 1
-        if local.hour in _PEAK_HOURS:
+        if _peak(local):
             day["peak"] += energy
         if local.hour in _BASELOAD_HOURS:
             nights[local.date()] = min(nights.get(local.date(), energy), energy)
@@ -247,6 +247,14 @@ async def async_insights(
             else None
         ),
     }
+
+
+def _peak(local: datetime) -> bool:
+    """Tell whether an hour is in Tempo's peak hours.
+
+    They also tell day from night for the other contracts.
+    """
+    return not is_off_peak(local.time(), TEMPO_OFF_PEAK)
 
 
 def _whole(day: date, values: dict[str, float]) -> bool:
@@ -514,7 +522,7 @@ def _tempo(
         local = _local(timestamp)
         if local.weekday() == tomorrow.weekday():
             split = same_days.setdefault(local.date(), [0.0, 0.0])
-            split[0 if local.hour in _PEAK_HOURS else 1] += energy
+            split[0 if _peak(local) else 1] += energy
     estimate: dict[str, Any] | None = None
     if same_days:
         peak = sum(split[0] for split in same_days.values()) / len(same_days)
