@@ -342,7 +342,7 @@ async def ws_compare(
                     "contracts": {
                         uid: round(cost, 2) for uid, cost in bucket.contracts.items()
                     },
-                    "actual": (rounded(bucket.actual, 2)),
+                    "actual": rounded(bucket.actual, 2),
                     "daily": bucket.daily,
                     "daily_energy": round(bucket.daily_energy, 3),
                 }
