@@ -21,6 +21,7 @@ from homeassistant.helpers.storage import Store
 from .comparison import day_start
 from .const import DOMAIN
 from .coordinator import ElectricityContractsConfigEntry
+from .data import Heating
 from .heating import (
     async_before_heaters,
     async_heaters_start,
@@ -262,7 +263,8 @@ def dpe_label(
         co2 = energy * (_CO2_GAS if item["gas"] else _CO2_ELECTRICITY[item["use"]])
         rows.append(
             {
-                **item,
+                "use": item["use"],
+                "source": item["source"],
                 "energy": round(energy, 1),
                 "primary": round(primary, 1),
                 "co2": round(co2, 1),
@@ -283,7 +285,6 @@ def dpe_label(
     return {
         "classes": {
             "energy": energy_class,
-            "climate": climate_class,
             # The worse of the two.
             "label": max(energy_class, climate_class),
         },
@@ -318,6 +319,9 @@ async def async_dpe(
     answer = await async_heating_between(
         hass, entry=entry, start=first, end=end_at, weather_days=True
     )
+    # What `dpe_label` counts hot water from; the heating command doesn't give it.
+    options = Heating.from_options(entry.options, outdoor=None)
+    answer["with_water"] = options.with_water or options.water_statistic is not None
     # Before the window, the Linky's days, when the heating is electric.
     begin = first
     unestimated = None
@@ -340,7 +344,6 @@ async def async_dpe(
             {
                 "start": before["start"],
                 "end": before["end"],
-                "heating": round(before["heating"], 1),
             }
             if before
             else None

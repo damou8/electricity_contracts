@@ -125,7 +125,6 @@ def _contract(
         "id": contract.uid,
         "name": contract.name,
         "kind": contract.kind.value,
-        "official": contract.official,
         "pricing": contract.pricing,
         "costed": series is not None and series.last_hour is not None,
         "waiting": (
@@ -263,7 +262,6 @@ async def ws_entries(
                     )
                     for contract in entry_contracts
                 ],
-                "actual": status.actual is not None,
                 "outdoor": outdoor_source(entry),
                 # The sensor's first day, when Open-Meteo gives days of consumption
                 # before it.
@@ -344,7 +342,6 @@ async def ws_compare(
                 {
                     "first": min(days).isoformat(),
                     "last": max(days).isoformat(),
-                    "days": len(days),
                     "energy": round(sum(days.values()), 3),
                 }
                 if days
@@ -510,7 +507,6 @@ def _heating(heating: Heating) -> dict[str, Any] | None:
         "measured": heating.measured,
         "gas": heating.gas,
         "with_water": heating.with_water or heating.water_statistic is not None,
-        "indoor": bool(heating.indoor),
     }
 
 
@@ -536,11 +532,7 @@ def bill_response(bill: Bill) -> dict[str, Any]:
     return {
         "contract": {
             "id": bill.contract.uid,
-            "name": bill.contract.name,
-            "kind": bill.contract.kind.value,
         },
-        "start": bill.start.astimezone(FRANCE_TIME_ZONE).isoformat(),
-        "end": bill.end.astimezone(FRANCE_TIME_ZONE).isoformat(),
         "periods": [
             {
                 "start": period.start.astimezone(FRANCE_TIME_ZONE).isoformat(),
@@ -559,7 +551,6 @@ def bill_response(bill: Bill) -> dict[str, Any]:
             }
             for period in bill.periods
         ],
-        "energy": round(bill.energy, 3),
         "consumption": round(bill.consumption, 2),
         "subscription": round(bill.subscription, 2),
         "total": round(bill.total, 2),
