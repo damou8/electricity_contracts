@@ -3539,8 +3539,7 @@ class ElectricityContractsPanel extends HTMLElement {
     const inForce = this._contractsInForce();
     const contract = inForce.length === 1 ? this._entry.contracts.find((item) => item.id === inForce[0].id) : null;
     if (!contract) return [];
-    const ranges = contract.kind === "tempo" ? ["22:00-06:00"] : contract.off_peak || [];
-    return ranges.map((range) => range.split("-").map((time) => Number(time.slice(0, 2)) + Number(time.slice(3, 5)) / 60));
+    return (contract.off_peak || []).map((range) => range.split("-").map((time) => Number(time.slice(0, 2)) + Number(time.slice(3, 5)) / 60));
   }
 
   // The share of the consumption in off-peak hours, from the tranches of the

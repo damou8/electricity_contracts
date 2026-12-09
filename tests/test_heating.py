@@ -217,7 +217,6 @@ async def test_electric_heaters(
     assert first["temperature"] == 18.0
     assert first["indoor"] == 19.5
     assert first["heating"] == pytest.approx(3.0)
-    assert first["house"] == pytest.approx(6.0)
 
     totals = answer["totals"]
     house = sum(cold_days)
@@ -237,13 +236,11 @@ async def test_electric_heaters(
     )
     assert answer["statistics"] == [
         {
-            "id": HEATER_A,
             "name": "A",
             "area": "Living room",
             "energy": pytest.approx(0.75 * house / 2),
         },
         {
-            "id": HEATER_B,
             "name": "B",
             "area": "Living room",
             "energy": pytest.approx(0.25 * house / 2),
@@ -529,9 +526,7 @@ async def test_heating_before_the_data(
     assert answer["totals"]["heating"] == 0
     assert answer["totals"]["share"] is None
     assert answer["profile"] is None
-    assert answer["statistics"] == [
-        {"id": HEATER_A, "name": HEATER_A, "area": None, "energy": 0}
-    ]
+    assert answer["statistics"] == [{"name": HEATER_A, "area": None, "energy": 0}]
 
 
 @pytest.mark.usefixtures("statistic", "sources")
@@ -547,7 +542,6 @@ async def test_entries_tell_the_heating(
         "measured": True,
         "gas": True,
         "with_water": True,
-        "indoor": False,
     }
     assert entry["inputs"] == {
         "meter": "linky",
@@ -728,7 +722,6 @@ async def test_heating_before_the_heaters_is_estimated(
     assert answer["before"] == {
         "start": "2026-03-02",
         "end": "2026-03-15",
-        "days": 14,
         "missing": 0,
         "heating": 2.0 * sum(range(14)),
     }

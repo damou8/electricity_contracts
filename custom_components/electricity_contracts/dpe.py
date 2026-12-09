@@ -262,7 +262,8 @@ def dpe_label(
         co2 = energy * (_CO2_GAS if item["gas"] else _CO2_ELECTRICITY[item["use"]])
         rows.append(
             {
-                **item,
+                "use": item["use"],
+                "source": item["source"],
                 "energy": round(energy, 1),
                 "primary": round(primary, 1),
                 "co2": round(co2, 1),
@@ -340,7 +341,6 @@ async def async_dpe(
             {
                 "start": before["start"],
                 "end": before["end"],
-                "heating": round(before["heating"], 1),
             }
             if before
             else None

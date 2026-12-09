@@ -128,8 +128,6 @@ def test_gas_heating_with_a_hot_water_share() -> None:
     total = 11000 / 0.8
     assert rows["water"]["energy"] == pytest.approx(total * 0.15, abs=0.1)
     assert rows["water"]["source"] == "share"
-    # An electric water heater.
-    assert rows["water"]["gas"] is False
     assert rows["water"]["primary"] == pytest.approx(total * 0.15 * 1.9, abs=0.1)
     # 16 225 kWhEP and 2 675 kg of CO₂ over 100 m².
     assert (label["energy"], label["climate"]) == (162, 26.8)
@@ -309,7 +307,6 @@ async def test_label_of_a_gas_home(
     assert rows["water"] == {
         "use": "water",
         "energy": water,
-        "gas": True,
         "source": "estimated",
         "primary": water,
         "co2": round(water * 0.227, 1),
@@ -561,7 +558,6 @@ async def test_linky_days_estimate_the_heating_before_the_window(
     assert label["estimated"] == {
         "start": "2026-02-13",
         "end": "2026-02-28",
-        "heating": 336.0,
     }
     assert label["unestimated"] is None
     rows = uses(label)
@@ -645,8 +641,8 @@ async def test_linky_days_without_temperature_are_left_out(
         assert label["estimated"] == {
             "start": start,
             "end": "2026-02-28",
-            "heating": heating,
         }
+        assert uses(label)["heating"]["energy"] == pytest.approx(heating, abs=0.1)
         assert (label["start"], label["days"]) == (start, 16)
 
 
@@ -697,7 +693,6 @@ async def test_heaters_starting_later_leave_the_linky_days_before(
     assert label["estimated"] == {
         "start": "2026-03-02",
         "end": "2026-03-15",
-        "heating": 2.0 * sum(range(14)),
     }
     rows = uses(label)
     assert rows["heating"]["source"] == "mixed"
