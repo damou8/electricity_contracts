@@ -39,8 +39,8 @@ class ContractTotals:
     energy: float
     variable: float
     fixed: float
-    tranches: dict[Tranche, tuple[float, float]] | None
-    """kWh and cost of each tranche, when asked for."""
+    tranches: dict[Tranche, tuple[float, float]]
+    """kWh and cost of each tranche."""
 
     @property
     def total(self) -> float:
@@ -241,7 +241,6 @@ async def async_compare(  # noqa: PLR0913 - the window, the contracts and where 
     contracts: Sequence[Contract],
     start: datetime,
     end: datetime,
-    details: bool = False,
 ) -> Comparison:
     """Read what each contract cost between `start` and `end` (UTC).
 
@@ -258,9 +257,8 @@ async def async_compare(  # noqa: PLR0913 - the window, the contracts and where 
     }
     for item in contract_ids.values():
         ids.extend((item.total, item.fixed, item.energy))
-        if details:
-            ids.extend(item.tranche_energy.values())
-            ids.extend(item.tranche_cost.values())
+        ids.extend(item.tranche_energy.values())
+        ids.extend(item.tranche_cost.values())
     actual_ids = writer.actual_statistics() if status.actual is not None else None
     if actual_ids is not None:
         ids.extend((actual_ids.variable, actual_ids.fixed, actual_ids.energy))
@@ -283,17 +281,13 @@ async def async_compare(  # noqa: PLR0913 - the window, the contracts and where 
                 energy=changes[item.energy],
                 variable=total - fixed,
                 fixed=fixed,
-                tranches=(
-                    {
-                        tranche: (
-                            changes[item.tranche_energy[tranche]],
-                            changes[item.tranche_cost[tranche]],
-                        )
-                        for tranche in item.tranche_energy
-                    }
-                    if details
-                    else None
-                ),
+                tranches={
+                    tranche: (
+                        changes[item.tranche_energy[tranche]],
+                        changes[item.tranche_cost[tranche]],
+                    )
+                    for tranche in item.tranche_energy
+                },
             )
         )
     actual = (
@@ -502,7 +496,7 @@ def comparison_response(comparison: Comparison) -> dict[str, Any]:
             "average_price": _round(item.average_price, 4),
             "tranches": {
                 tranche.value: {"energy": round(energy, 3), "cost": round(cost, 2)}
-                for tranche, (energy, cost) in (item.tranches or {}).items()
+                for tranche, (energy, cost) in item.tranches.items()
             },
         }
 

@@ -310,7 +310,6 @@ async def ws_compare(
         contracts=contracts(entry),
         start=day_start(start),
         end=day_start(end + timedelta(days=1)),
-        details=True,
     )
     source_id = source_statistic(entry)
     days = (
