@@ -48,6 +48,7 @@ _ESTIMATE_WEEKS = 8
 _BASELOAD_HOURS = (3, 4)
 _QUIET_NIGHTS = 0.1
 _YEAR = timedelta(days=365)
+_HOUR = timedelta(hours=1)
 _YEAR_HOURS = 8760
 # Heating degree days count the degrees below a base, from each day's mean. The
 # base is where the heating starts: fitted on the days, from 10 to 20 °C, and
@@ -170,8 +171,11 @@ async def async_insights(
     nights: dict[date, float] = {}
     for timestamp, energy in hours.get(ids.energy, []):
         local = _local(timestamp)
-        day = days.setdefault(local.date(), {"energy": 0.0, "peak": 0.0, "cost": 0.0})
+        day = days.setdefault(
+            local.date(), {"energy": 0.0, "peak": 0.0, "cost": 0.0, "hours": 0}
+        )
         day["energy"] += energy
+        day["hours"] += 1
         if local.hour in _PEAK_HOURS:
             day["peak"] += energy
         if local.hour in _BASELOAD_HOURS:
@@ -234,9 +238,22 @@ async def async_insights(
             energy_id=ids.energy,
         ),
         "weather": (
-            weather_fit(days, temperature) if temperature_id is not None else None
+            # A first or last day cut short would look like a warm one.
+            weather_fit(
+                {day: values for day, values in days.items() if _whole(day, values)},
+                temperature,
+            )
+            if temperature_id is not None
+            else None
         ),
     }
+
+
+def _whole(day: date, values: dict[str, float]) -> bool:
+    """Tell whether every hour of a French day has a value, 23 to 25 of them."""
+    return values["hours"] * _HOUR >= day_start(day + timedelta(days=1)) - day_start(
+        day
+    )
 
 
 def daily_means(rows: list[StatisticsRow]) -> dict[date, float]:

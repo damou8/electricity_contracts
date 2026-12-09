@@ -291,6 +291,13 @@ def busy_recorder(hass: HomeAssistant) -> asyncio.Future[None]:
     return busy
 
 
+def idle_recorder(hass: HomeAssistant) -> asyncio.Future[None]:
+    """Return a commit future of a recorder with nothing left to do."""
+    idle: asyncio.Future[None] = hass.loop.create_future()
+    idle.set_result(None)
+    return idle
+
+
 def manual_period(
     start: str, end: str | None = None, *, base: float = 0.19, fixed: float = 150.0
 ) -> dict[str, Any]:

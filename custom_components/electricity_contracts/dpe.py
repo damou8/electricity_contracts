@@ -309,7 +309,8 @@ async def async_dpe(
     start = day_start(_year_before(end) + timedelta(days=1))
     stop = day_start(end + timedelta(days=1))
     first, last = heating_window(entry, start, stop)
-    end_at = max(first, last)
+    # Whole days only, like the days the label counts: today's hours wait.
+    end_at = max(first, day_start(local_day(max(first, last))))
     heaters = await async_heaters_start(entry)
     if heaters is not None:
         first = min(max(first, heaters), end_at)

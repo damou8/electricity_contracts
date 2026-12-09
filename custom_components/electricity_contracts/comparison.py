@@ -12,6 +12,7 @@ from homeassistant.components.recorder.statistics import (
     statistic_during_period,
     statistics_during_period,
 )
+from homeassistant.components.recorder.tasks import SynchronizeTask
 from homeassistant.const import UnitOfEnergy
 from homeassistant.core import CoreState, HomeAssistant
 from homeassistant.helpers import config_validation as cv
@@ -117,6 +118,19 @@ def day_start(day: date) -> datetime:
     return datetime.combine(day, time(), FRANCE_TIME_ZONE).astimezone(UTC)
 
 
+def _commit_future(hass: HomeAssistant) -> asyncio.Future[None]:
+    """Queue a task behind the recorder's; return what ends once it has run.
+
+    Even with an empty queue: the recorder may still run the last task it took,
+    an import of statistics for example.
+    """
+    future: asyncio.Future[None] = hass.loop.create_future()
+    # The task the recorder's own async_get_commit_future queues: it runs once
+    # the recorder has committed what came before.
+    get_instance(hass).queue_task(SynchronizeTask(future))
+    return future
+
+
 async def async_wait_for_recorder(hass: HomeAssistant) -> bool:
     """Wait until the recorder has written what was queued, at most a minute.
 
@@ -132,8 +146,7 @@ async def async_wait_for_recorder(hass: HomeAssistant) -> bool:
     """
     if hass.state is not CoreState.running:
         return True
-    if (future := get_instance(hass).async_get_commit_future()) is None:
-        return True
+    future = _commit_future(hass)
     try:
         async with asyncio.timeout(_RECORDER_TIMEOUT):
             await future

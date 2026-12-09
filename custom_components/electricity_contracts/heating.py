@@ -214,7 +214,10 @@ def _usage(
         local = start.astimezone(FRANCE_TIME_ZONE)
         day = usage.day(local.date())
         day.energy += kwh
+        # Each hour of the day is averaged over the days it has a value: a
+        # first day that starts at noon has no morning.
         usage.hours[local.hour][0] += kwh
+        usage.hours[local.hour][1] += 1
         usage.hourly_days.add(local.date())
         if gas:
             day.add(pricer.gas_hour(start, kwh), kwh)
@@ -237,8 +240,6 @@ def _usage(
         for day_of, costed_day in usage.days.items():
             if (fixed := pricer.gas_fixed(day_of)) is not None:
                 costed_day.cost += fixed
-    for counted in usage.hours:
-        counted[1] = len(usage.hourly_days)
     return usage
 
 

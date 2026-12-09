@@ -691,7 +691,8 @@ async def test_outlook(hass: HomeAssistant, hass_ws_client: WebSocketGenerator) 
     assert outlook["season"] == {
         "start": "2026-09-01",
         "end": "2027-08-31",
-        "until": "2026-08-31",
+        # No hour of the new season yet: no day to say "spent up to".
+        "until": None,
         "complete": True,
         "spent": {"cost": 0.0, "energy": 0.0},
         "projection": None,

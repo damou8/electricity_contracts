@@ -2,6 +2,7 @@
 
 from datetime import UTC, date, datetime, time, timedelta
 from typing import Any
+from unittest.mock import patch
 
 import pytest
 from homeassistant.components.recorder.models import StatisticData, StatisticMeanType
@@ -13,6 +14,7 @@ from pytest_homeassistant_custom_component.components.recorder.common import (
 )
 from pytest_homeassistant_custom_component.typing import WebSocketGenerator
 
+from custom_components.electricity_contracts.comparison import day_start
 from custom_components.electricity_contracts.const import (
     CONF_HEATING_STATISTICS,
     CONF_TEMPERATURE,
@@ -28,12 +30,17 @@ from custom_components.electricity_contracts.dpe import (
     dpe_label,
     settings_store,
 )
-from custom_components.electricity_contracts.heating import _Day, counted_days
+from custom_components.electricity_contracts.heating import (
+    _Day,
+    async_heating_between,
+    counted_days,
+)
 
 from .conftest import (
     FIRST_HOUR,
     TEMPERATURE_ID,
     TEMPO_CONTRACT,
+    add_statistic,
     add_temperature,
     make_entry,
 )
@@ -41,8 +48,10 @@ from .test_comparison import setup_entry
 from .test_heating import (
     BASE_CONTRACT,
     DAYS,
+    GAS,
     GAS_OPTIONS,
     HEATER_A,
+    MIDNIGHT,
     add_energy,
     cold_days,  # noqa: F401 - a fixture
     gas_home,  # noqa: F401 - a fixture
@@ -752,3 +761,22 @@ async def test_gas_heating_isnt_estimated_from_the_linky(
     label = await dpe(hass, hass_ws_client, entry.entry_id, "2026-03-17")
     assert label["estimated"] is None
     assert label["start"] == "2026-03-02"
+
+
+@pytest.mark.usefixtures("sources")
+async def test_label_counts_whole_days(
+    hass: HomeAssistant, hass_ws_client: WebSocketGenerator
+) -> None:
+    # The meter goes on until noon on 18 March: those hours wait for midnight.
+    await add_statistic(hass, first=MIDNIGHT, values=[250.0] * (24 * DAYS + 12))
+    await add_temperature(hass, [10.0] * 24 * DAYS, first=MIDNIGHT)
+    await add_energy(hass, GAS, [1.0] * 24 * DAYS)
+    entry = await setup_entry(hass, make_entry([BASE_CONTRACT], options=GAS_OPTIONS))
+    with patch(
+        "custom_components.electricity_contracts.dpe.async_heating_between",
+        wraps=async_heating_between,
+    ) as read:
+        label = await dpe(hass, hass_ws_client, entry.entry_id, "2026-03-18")
+    assert read.call_args.kwargs["end"] == day_start(date(2026, 3, 18))
+    assert label["end"] == "2026-03-17"
+    assert label["days"] == DAYS

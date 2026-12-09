@@ -120,6 +120,7 @@ const STRINGS = {
     perKwh: "{price}/kWh",
     seasonTitle: "Season {season}",
     spentUntil: "spent up to {day}",
+    spentNone: "nothing spent yet",
     previousSeason: "Last season: {total}, of which {toDate} at the same date.",
     howComputed: "How is it computed?",
     budgetPartial: "The data starts after 1 September: the season so far is partial.",
@@ -211,6 +212,7 @@ const STRINGS = {
     hidePrices: "Hide the prices",
     unit: "€/kWh",
     noContractInForce: "Set when your contract started (in the contract's settings) to see what you paid.",
+    contractInForceNoPrice: "{name} has no price yet. Add its prices to see what you paid.",
     ofWhichSubscription: "of which {amount} of subscription",
     offPeakShare: "Off-peak hours",
     rolling: "12 months",
@@ -276,6 +278,7 @@ const STRINGS = {
     expectedPerMonth: "expected · {amount} a month",
     spent: "spent",
     seasonSpent: "{spent} spent up to {day} ({energy}).",
+    seasonNotStarted: "The season has no data yet.",
     seasonExpected: "{expected} expected by 31 August ({energy}).",
     redLeft: "Red left",
     whiteLeft: "White left",
@@ -455,6 +458,7 @@ const STRINGS = {
     perKwh: "{price}/kWh",
     seasonTitle: "Saison {season}",
     spentUntil: "dépensés jusqu'au {day}",
+    spentNone: "aucune dépense pour l'instant",
     previousSeason: "Saison dernière : {total}, dont {toDate} à la même date.",
     howComputed: "Comment c'est calculé ?",
     budgetPartial: "Les données commencent après le 1er septembre : le début de saison est incomplet.",
@@ -546,6 +550,7 @@ const STRINGS = {
     hidePrices: "Masquer les prix",
     unit: "€/kWh",
     noContractInForce: "Indiquez le début de votre contrat (dans les réglages du contrat) pour voir ce que vous avez payé.",
+    contractInForceNoPrice: "{name} n'a pas encore de prix. Ajoutez ses prix pour voir ce que vous avez payé.",
     ofWhichSubscription: "dont {amount} d'abonnement",
     offPeakShare: "Heures creuses",
     rolling: "12 mois",
@@ -611,6 +616,7 @@ const STRINGS = {
     expectedPerMonth: "prévus · {amount} par mois",
     spent: "dépensés",
     seasonSpent: "{spent} dépensés jusqu'au {day} ({energy}).",
+    seasonNotStarted: "La saison n'a pas encore de données.",
     seasonExpected: "{expected} prévus d'ici au 31 août ({energy}).",
     redLeft: "Rouges restants",
     whiteLeft: "Blancs restants",
@@ -2368,11 +2374,17 @@ class ElectricityContractsPanel extends HTMLElement {
       return [h("section", { class: "card message" }, this._t("noMeter"))];
     }
     if (!this._data.actual) {
-      return [h("section", { class: "card message" }, this._t("noContractInForce"))];
+      return [h("section", { class: "card message" }, this._noActual())];
     }
     // Before the first costed hour, only the kWh.
     if (!this._costed()) return [this._renderEvolution()];
     return [this._renderKpis(), this._renderEvolution()];
+  }
+
+  // Why there's no actual cost: no contract in force, or one without a price yet.
+  _noActual() {
+    const waiting = this._entry.contracts.find((contract) => contract.active_from && !contract.costed);
+    return waiting ? this._t("contractInForceNoPrice", { name: waiting.name }) : this._t("noContractInForce");
   }
 
   _renderUnderstand() {
@@ -2384,7 +2396,7 @@ class ElectricityContractsPanel extends HTMLElement {
       return [this._renderCalendar()];
     }
     if (!insights || !insights.days.length) {
-      return [h("section", { class: "card message" }, this._t(this._data.actual ? "noData" : "noContractInForce"))];
+      return [h("section", { class: "card message" }, this._data.actual ? this._t("noData") : this._noActual())];
     }
     // Cards go in pairs; one alone takes the whole row.
     const duo = (...cards) => {
@@ -3342,11 +3354,12 @@ class ElectricityContractsPanel extends HTMLElement {
     }
     const label = `${season.start.slice(0, 4)}-${season.end.slice(0, 4)}`;
     const long = { day: "numeric", month: "long", year: "numeric" };
-    const until = this._dayLabel(season.until, { day: "numeric", month: "long" });
+    // No day yet on the first day of a season.
+    const until = season.until ? this._dayLabel(season.until, { day: "numeric", month: "long" }) : null;
     const { total, previous, projection, spent } = season;
     const span = (first, last) => (dayTime(last) - dayTime(first)) / DAY_MS + 1;
     // Where spending at an even pace would be, marked on the money bar.
-    const elapsed = span(season.start, season.until) / span(season.start, season.end);
+    const elapsed = until ? span(season.start, season.until) / span(season.start, season.end) : 0;
     let bar = null;
     if (projection) {
       const width = (amount) => `${(amount / Math.max(total, 1)) * 100}%`;
@@ -3363,7 +3376,7 @@ class ElectricityContractsPanel extends HTMLElement {
           spent.cost > 0 ? h("div", { class: "spent", style: { width: width(spent.cost) } }) : null,
           h("div", { class: spent.cost > 0 ? "rest" : "rest alone", style: { width: width(projection.cost) } }),
         ),
-        h("span", { class: "marker", title: until, style: { left: width(elapsed * total) } }),
+        until ? h("span", { class: "marker", title: until, style: { left: width(elapsed * total) } }) : null,
       );
     }
     return this._card(
@@ -3371,7 +3384,7 @@ class ElectricityContractsPanel extends HTMLElement {
       [
         total !== null
           ? this._lead(this._money(total, 0), this._t("expectedPerMonth", { amount: this._money(total / 12, 0) }))
-          : this._lead(this._money(spent.cost, 0), this._t("spentUntil", { day: until })),
+          : this._lead(this._money(spent.cost, 0), until ? this._t("spentUntil", { day: until }) : this._t("spentNone")),
         bar,
         bar ? h("div", { class: "spent-line" }, h("strong", {}, this._money(spent.cost, 0)), " ", h("span", { class: "sub" }, this._t("spent"))) : null,
         tempo ? this._tempoMeters(tempo, true) : null,
@@ -3380,7 +3393,7 @@ class ElectricityContractsPanel extends HTMLElement {
         info: [
           this._t("seasonHint", { start: this._dayLabel(season.start, long), end: this._dayLabel(season.end, long), contract: this._outlook.contract.name }),
           [
-            this._t("seasonSpent", { spent: this._money(spent.cost, 0), day: until, energy: this._kwh(spent.energy) }),
+            until ? this._t("seasonSpent", { spent: this._money(spent.cost, 0), day: until, energy: this._kwh(spent.energy) }) : this._t("seasonNotStarted"),
             projection ? this._t("seasonExpected", { expected: this._money(projection.cost, 0), energy: this._kwh(projection.energy) }) : null,
           ]
             .filter(Boolean)
