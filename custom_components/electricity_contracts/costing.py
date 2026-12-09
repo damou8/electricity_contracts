@@ -41,22 +41,43 @@ def _is_midnight(start: datetime) -> bool:
     return local.hour == 0 and local.minute == 0
 
 
+def is_daily_row(start: datetime, following: datetime) -> bool:
+    """Tell whether a row holds a whole day, from its start and the next row's.
+
+    Such a row starts at local midnight and the next one at a later midnight: the
+    next midnight, or one after it when the Linky gave nothing for a day.
+    """
+    return (
+        _is_midnight(start)
+        and _is_midnight(following)
+        and following >= _next_midnight(start)
+    )
+
+
+def last_rows_daily(starts: Sequence[float]) -> bool:
+    """Tell whether a statistic gives a row a day, from its last two rows.
+
+    `starts` are their starts as timestamps, newest first, as
+    `get_last_statistics` returns them. One row tells nothing: it isn't daily.
+    """
+    if len(starts) < 2:  # noqa: PLR2004 - a row and the next one
+        return False
+    following, start = (datetime.fromtimestamp(value, UTC) for value in starts[:2])
+    return is_daily_row(start, following)
+
+
 def _daily_rows(rows: Sequence[tuple[datetime, float]]) -> list[bool]:
     """Tell which rows hold a whole day, as Linky meters without a load curve do.
 
-    Such a row starts at local midnight and the next one at a later midnight: the
-    next midnight, or one after it when the Linky gave nothing for a day. The last
-    row is a daily one if it follows another daily one.
+    The last row is a daily one if it starts at midnight and follows another
+    daily one.
     """
     daily: list[bool] = []
     for index, (start, _) in enumerate(rows):
-        if not _is_midnight(start):
-            daily.append(False)
-        elif index + 1 < len(rows):
-            following = rows[index + 1][0]
-            daily.append(following >= _next_midnight(start) and _is_midnight(following))
+        if index + 1 < len(rows):
+            daily.append(is_daily_row(start, rows[index + 1][0]))
         else:
-            daily.append(index > 0 and daily[-1])
+            daily.append(index > 0 and daily[-1] and _is_midnight(start))
     return daily
 
 

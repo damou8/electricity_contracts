@@ -5,10 +5,12 @@ from datetime import date, datetime, timedelta
 from typing import Any
 
 from elec_tariffs import (
+    TEMPO_OFF_PEAK,
     ContractKind,
     TempoColor,
     Tranche,
     fixed_cost_per_day,
+    is_off_peak,
     season_bounds,
     season_of,
 )
@@ -27,7 +29,6 @@ from .comparison import (
     hourly_changes,
     linky_days,
     narrow_window,
-    read_changes,
 )
 from .const import FRANCE_TIME_ZONE
 from .coordinator import ElectricityContractsConfigEntry
@@ -41,8 +42,6 @@ from .data import (
 from .outlook import RED_DAYS, WHITE_DAYS, placed_days
 from .weather import outdoor_ids, outdoor_rows, outdoor_statistic
 
-# Tempo's peak hours, also used to tell day from night for the other contracts.
-_PEAK_HOURS = range(6, 22)
 _ESTIMATE_WEEKS = 8
 # What keeps running: the lowest hour between 3:00 and 5:00 of the quiet nights.
 _BASELOAD_HOURS = (3, 4)
@@ -88,7 +87,6 @@ async def async_insights(
             "days": [],
             "daily": [],
             "profile": [],
-            "previous": None,
             # Nothing costed yet, or no meter: the colors left still help.
             "tempo": (
                 _tempo(entry, tempo, calendar, [], today) if tempo is not None else None
@@ -103,18 +101,11 @@ async def async_insights(
     ids = coordinator.costing.actual_statistics()
     costs = [ids.variable, ids.fixed]
     temperature_id = outdoor_statistic(entry)
-    previous_start = start - (end - start)
-    has_previous = (
-        end > start
-        and status.first_hour is not None
-        and previous_start >= status.first_hour
-    )
     year_end = data_end(status, entry_contracts) or end
     year_start = max(year_end - _YEAR, status.first_hour or year_end)
 
     def read() -> tuple[
         dict[str, list[tuple[float, float]]],
-        dict[str, float] | None,
         list[tuple[float, float]],
         dict[str, list[tuple[float, float]]],
         list[StatisticsRow],
@@ -124,11 +115,6 @@ async def async_insights(
             hourly_changes(hass, start, end, [*costs, ids.energy])
             if end > start
             else {}
-        )
-        previous = (
-            read_changes(hass, previous_start, start, [*costs, ids.energy])
-            if has_previous
-            else None
         )
         recent = (
             hourly_changes(
@@ -160,9 +146,9 @@ async def async_insights(
             if temperature_id and (end > start or linky)
             else []
         )
-        return hours, previous, recent, year, temperatures, linky
+        return hours, recent, year, temperatures, linky
 
-    hours, previous, recent, year, temperatures, linky = await get_instance(
+    hours, recent, year, temperatures, linky = await get_instance(
         hass
     ).async_add_executor_job(read)
 
@@ -171,13 +157,9 @@ async def async_insights(
     nights: dict[date, float] = {}
     for timestamp, energy in hours.get(ids.energy, []):
         local = _local(timestamp)
-        day = days.setdefault(
-            local.date(), {"energy": 0.0, "peak": 0.0, "cost": 0.0, "hours": 0}
-        )
+        day = days.setdefault(local.date(), {"energy": 0.0, "cost": 0.0, "hours": 0})
         day["energy"] += energy
         day["hours"] += 1
-        if local.hour in _PEAK_HOURS:
-            day["peak"] += energy
         if local.hour in _BASELOAD_HOURS:
             nights[local.date()] = min(nights.get(local.date(), energy), energy)
         profile[local.hour][0] += energy
@@ -194,7 +176,6 @@ async def async_insights(
                 "date": day.isoformat(),
                 "color": calendar[day].value if day in calendar else None,
                 "energy": round(values["energy"], 3),
-                "peak_energy": round(values["peak"], 3),
                 "cost": round(values["cost"], 2),
                 "temperature": (
                     round(temperature[day], 1) if day in temperature else None
@@ -202,7 +183,7 @@ async def async_insights(
             }
             for day, values in sorted(days.items())
         ],
-        # Days only known in total: no hours, so no cost nor peak hours.
+        # Days only known in total: no hours, so no cost.
         "daily": [
             {
                 "date": day.isoformat(),
@@ -217,15 +198,6 @@ async def async_insights(
         "profile": [
             round(total / count, 4) if count else None for total, count in profile
         ],
-        "previous": (
-            {
-                "start": previous_start.astimezone(FRANCE_TIME_ZONE).isoformat(),
-                "energy": round(previous[ids.energy], 3),
-                "cost": round(previous[ids.variable] + previous[ids.fixed], 2),
-            }
-            if previous is not None
-            else None
-        ),
         "tempo": (
             _tempo(entry, tempo, calendar, recent, today) if tempo is not None else None
         ),
@@ -247,6 +219,14 @@ async def async_insights(
             else None
         ),
     }
+
+
+def _peak(local: datetime) -> bool:
+    """Tell whether an hour is in Tempo's peak hours.
+
+    They also tell day from night for the other contracts.
+    """
+    return not is_off_peak(local.time(), TEMPO_OFF_PEAK)
 
 
 def _whole(day: date, values: dict[str, float]) -> bool:
@@ -504,7 +484,7 @@ def _tempo(
     recent: list[tuple[float, float]],
     today: date,
 ) -> dict[str, Any]:
-    """Describe today, tomorrow and what is left of the Tempo season."""
+    """Describe tomorrow and what is left of the Tempo season."""
     tomorrow = today + timedelta(days=1)
     color = calendar.get(tomorrow)
 
@@ -514,7 +494,7 @@ def _tempo(
         local = _local(timestamp)
         if local.weekday() == tomorrow.weekday():
             split = same_days.setdefault(local.date(), [0.0, 0.0])
-            split[0 if local.hour in _PEAK_HOURS else 1] += energy
+            split[0 if _peak(local) else 1] += energy
     estimate: dict[str, Any] | None = None
     if same_days:
         peak = sum(split[0] for split in same_days.values()) / len(same_days)
@@ -540,7 +520,6 @@ def _tempo(
             else None
         )
         estimate = {
-            "energy": round(peak + off_peak, 3),
             "cost": costs[color.value] if costs and color is not None else None,
             "costs": costs,
         }
@@ -548,7 +527,6 @@ def _tempo(
     first, last = season_bounds(season_of(today))
     placed = placed_days(calendar, today)
     return {
-        "today": calendar[today].value if today in calendar else None,
         "tomorrow": color.value if color is not None else None,
         "tomorrow_estimate": estimate,
         "season": {

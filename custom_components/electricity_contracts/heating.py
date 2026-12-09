@@ -356,7 +356,6 @@ def _split(  # noqa: PLR0913 - the usage, its water and what each day is shown w
     water_per_day: float | None,
     warm_from: float,
     temperatures: tuple[dict[date, float], dict[date, float]],
-    house: dict[date, _Day],
     calendar: dict[date, TempoColor],
 ) -> _Split:
     """Take the hot water out of the heating, day by day, when it is inside.
@@ -392,7 +391,6 @@ def _split(  # noqa: PLR0913 - the usage, its water and what each day is shown w
                 "heating_cost": _round(heat_cost, 2),
                 "water": round(water_energy, 3),
                 "water_cost": _round(water_cost, 2),
-                "house": round(house[day].energy, 3) if day in house else None,
             }
         )
     return split
@@ -586,7 +584,6 @@ class _Answer:
             water_per_day=water_per_day,
             warm_from=warm_from,
             temperatures=(self.outdoor, self.indoor),
-            house=self.house,
             calendar=self.calendar,
         )
         # The water heater's own energy, or the heating's when inside it.
@@ -631,7 +628,8 @@ class _Answer:
                 "days": split.days,
                 "statistics": [
                     {
-                        **named,
+                        "name": named["name"],
+                        "area": named["area"],
                         "energy": round(
                             sum(kwh for _, kwh in self._rows(str(named["id"]))), 3
                         ),
@@ -711,6 +709,7 @@ class _Answer:
         return {
             "measured": heating.measured,
             "gas": heating.gas,
+            # Read by the DPE label, not by the page.
             "with_water": heating.with_water or heating.water_statistic is not None,
             "water_measured": False,
             "water_split": False,
@@ -801,9 +800,9 @@ async def async_heating(
     )
     if before is not None:
         answer["estimated_days"] = before["estimated_days"]
-        answer["before"] = {
-            key: before[key] for key in ("start", "end", "days", "missing")
-        } | {"heating": round(before["heating"], 1)}
+        answer["before"] = {key: before[key] for key in ("start", "end", "missing")} | {
+            "heating": round(before["heating"], 1)
+        }
     return answer
 
 

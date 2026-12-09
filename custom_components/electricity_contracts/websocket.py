@@ -4,7 +4,7 @@ from datetime import date, datetime, timedelta
 from typing import Any
 
 import probatio as vol
-from elec_tariffs import PricePeriod
+from elec_tariffs import TEMPO_OFF_PEAK, ContractKind, PricePeriod
 from homeassistant.components.recorder.statistics import get_last_statistics
 from homeassistant.components.websocket_api import async_register_command
 from homeassistant.components.websocket_api.connection import ActiveConnection
@@ -39,6 +39,7 @@ from .coordinator import (
     ElectricityContractsConfigEntry,
     ElectricityContractsCoordinator,
 )
+from .costing import last_rows_daily
 from .data import (
     Contract,
     Heating,
@@ -55,8 +56,6 @@ from .statistics import SeriesStatus
 from .weather import outdoor_fill, outdoor_source, outdoor_statistic
 
 _HOUR = timedelta(hours=1)
-# Rows at least 23 hours apart (a day, or a day when the clocks change).
-_DAILY_SECONDS = 23 * 3600
 # Longer windows are split into months.
 _MAX_DAYS_BY_DAY = 62
 
@@ -126,7 +125,6 @@ def _contract(
         "id": contract.uid,
         "name": contract.name,
         "kind": contract.kind.value,
-        "official": contract.official,
         "pricing": contract.pricing,
         "costed": series is not None and series.last_hour is not None,
         "waiting": (
@@ -135,7 +133,15 @@ def _contract(
             else None
         ),
         "kva": contract.kva,
-        "off_peak": [format_time_range(item) for item in contract.rules.off_peak],
+        # Tempo's off-peak hours are the same for everyone, not in its rules.
+        "off_peak": [
+            format_time_range(item)
+            for item in (
+                TEMPO_OFF_PEAK
+                if contract.kind is ContractKind.TEMPO
+                else contract.rules.off_peak
+            )
+        ],
         "weekend_off_peak": contract.rules.weekend_off_peak,
         "active_from": (
             contract.active_from.isoformat() if contract.active_from else None
@@ -200,8 +206,8 @@ def _steps(hass: HomeAssistant, ids: set[str]) -> dict[str, str]:
             hass, 2, statistic_id, convert_units=False, types={"sum", "mean"}
         ).get(statistic_id, [])
         if len(rows) == 2:  # noqa: PLR2004 - the last two rows
-            gap = rows[0]["start"] - rows[1]["start"]
-            steps[statistic_id] = "day" if gap >= _DAILY_SECONDS else "hour"
+            daily = last_rows_daily([row["start"] for row in rows])
+            steps[statistic_id] = "day" if daily else "hour"
     return steps
 
 
@@ -256,7 +262,6 @@ async def ws_entries(
                     )
                     for contract in entry_contracts
                 ],
-                "actual": status.actual is not None,
                 "outdoor": outdoor_source(entry),
                 # The sensor's first day, when Open-Meteo gives days of consumption
                 # before it.
@@ -337,7 +342,6 @@ async def ws_compare(
                 {
                     "first": min(days).isoformat(),
                     "last": max(days).isoformat(),
-                    "days": len(days),
                     "energy": round(sum(days.values()), 3),
                 }
                 if days
@@ -503,7 +507,6 @@ def _heating(heating: Heating) -> dict[str, Any] | None:
         "measured": heating.measured,
         "gas": heating.gas,
         "with_water": heating.with_water or heating.water_statistic is not None,
-        "indoor": bool(heating.indoor),
     }
 
 
@@ -529,11 +532,7 @@ def bill_response(bill: Bill) -> dict[str, Any]:
     return {
         "contract": {
             "id": bill.contract.uid,
-            "name": bill.contract.name,
-            "kind": bill.contract.kind.value,
         },
-        "start": bill.start.astimezone(FRANCE_TIME_ZONE).isoformat(),
-        "end": bill.end.astimezone(FRANCE_TIME_ZONE).isoformat(),
         "periods": [
             {
                 "start": period.start.astimezone(FRANCE_TIME_ZONE).isoformat(),
@@ -552,7 +551,6 @@ def bill_response(bill: Bill) -> dict[str, Any]:
             }
             for period in bill.periods
         ],
-        "energy": round(bill.energy, 3),
         "consumption": round(bill.consumption, 2),
         "subscription": round(bill.subscription, 2),
         "total": round(bill.total, 2),

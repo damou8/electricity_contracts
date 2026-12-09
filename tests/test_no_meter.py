@@ -146,7 +146,6 @@ async def test_gas_heating_without_a_meter(
         "measured": True,
         "gas": True,
         "with_water": False,
-        "indoor": False,
     }
 
     answer = await heating(hass, hass_ws_client, entry, "2026-03-01", "2026-12-31")

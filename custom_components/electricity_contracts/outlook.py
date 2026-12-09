@@ -99,7 +99,7 @@ async def async_outlook(
     sources = entry.runtime_data.data.sources
     periods = price_periods(hass, contract, sources.official_prices)
     return {
-        "contract": {"id": contract.uid, "name": contract.name},
+        "contract": {"name": contract.name},
         "prices": _timeline(now, contract.rules, periods, sources.calendar),
         "season": await _async_season(
             hass, entry=entry, contract=contract, periods=periods, today=today
