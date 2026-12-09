@@ -29,10 +29,11 @@ from .data import (
     Contract,
     contracts,
     in_force,
+    period_on,
     price_periods,
     source_statistic,
 )
-from .outlook import RED_DAYS, WHITE_DAYS, placed_days
+from .outlook import RED_DAYS, WHITE_DAYS, colors_left
 from .readers import (
     HOUR,
     day_end,
@@ -59,6 +60,16 @@ _MIN_FIT_DAYS = 14
 _SINGULAR = 1e-9
 # Below this mean square (kWh²), fits are exact: rounding must not rank them.
 _FLOOR = 1e-12
+
+
+def new_profile() -> list[list[float]]:
+    """Return the kWh and count of each hour of the day, French time, from none."""
+    return [[0.0, 0] for _ in range(24)]
+
+
+def profile_means(profile: list[list[float]]) -> list[float | None]:
+    """Return the mean kWh of each hour of the day; None for an hour without one."""
+    return [round(total / count, 4) if count else None for total, count in profile]
 
 
 async def async_insights(
@@ -144,7 +155,7 @@ async def async_insights(
     ).async_add_executor_job(read)
 
     days: dict[date, dict[str, float]] = {}
-    profile = [[0.0, 0] for _ in range(24)]
+    profile = new_profile()
     nights: dict[date, float] = {}
     for timestamp, energy in hours.get(ids.energy, []):
         local = local_time(timestamp)
@@ -186,9 +197,7 @@ async def async_insights(
             }
             for day, energy in sorted(linky.items())
         ],
-        "profile": [
-            round(total / count, 4) if count else None for total, count in profile
-        ],
+        "profile": profile_means(profile),
         "tempo": (
             _tempo(entry, tempo, calendar, recent, today) if tempo is not None else None
         ),
@@ -493,7 +502,7 @@ def _tempo(
             contract,
             entry.runtime_data.data.sources.official_prices,
         )
-        period = next((item for item in periods if item.covers(tomorrow)), None)
+        period = period_on(periods, tomorrow)
         # What the day would cost in each color, until its color is published.
         costs = (
             {
@@ -514,7 +523,7 @@ def _tempo(
         }
 
     first, last = season_bounds(season_of(today))
-    placed = placed_days(calendar, today)
+    red_left, white_left = colors_left(calendar, today)
     return {
         "tomorrow": color.value if color is not None else None,
         "tomorrow_estimate": estimate,
@@ -522,8 +531,8 @@ def _tempo(
             "start": first.isoformat(),
             "end": last.isoformat(),
             "red_total": RED_DAYS,
-            "red_left": max(0, RED_DAYS - placed.count(TempoColor.RED)),
+            "red_left": red_left,
             "white_total": WHITE_DAYS,
-            "white_left": max(0, WHITE_DAYS - placed.count(TempoColor.WHITE)),
+            "white_left": white_left,
         },
     }

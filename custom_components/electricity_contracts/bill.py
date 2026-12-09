@@ -9,6 +9,7 @@ from homeassistant.helpers.recorder import get_instance
 
 from .comparison import ActualTotals, compared_window, covers
 from .const import FRANCE_TIME_ZONE
+from .costing import cent_difference
 from .data import Contract
 from .readers import day_end, day_start, read_changes
 from .statistics import CostingStatus, StatisticsWriter
@@ -74,8 +75,7 @@ class Bill:
         """How much more than the contracts in force it costs, None if unknown."""
         if self.actual is None:
             return None
-        # From the totals to the cent, so the figures shown add up.
-        return round(round(self.total, 2) - round(self.actual.total, 2), 2) + 0.0
+        return cent_difference(self.total, self.actual.total)
 
 
 async def async_bill(  # noqa: PLR0913 - the contract, its prices, the window, where to read
@@ -161,11 +161,7 @@ async def async_bill(  # noqa: PLR0913 - the contract, its prices, the window, w
         )
     ]
     actual = (
-        ActualTotals(
-            energy=actual_changes[actual_ids.energy],
-            variable=actual_changes[actual_ids.variable],
-            fixed=actual_changes[actual_ids.fixed],
-        )
+        ActualTotals.from_changes(actual_changes, actual_ids)
         if actual_ids is not None and actual_changes is not None
         else None
     )

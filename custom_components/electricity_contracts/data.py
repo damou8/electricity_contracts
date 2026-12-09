@@ -1,6 +1,6 @@
 """Typed view of the configuration kept in the config entry and its subentries."""
 
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from datetime import date, time
 from typing import Any
@@ -229,6 +229,11 @@ def in_force(entry_contracts: list[Contract], day: date) -> Contract | None:
         ),
         None,
     )
+
+
+def period_on(periods: Iterable[PricePeriod], day: date) -> PricePeriod | None:
+    """Return the price period that covers `day`, if any."""
+    return next((item for item in periods if item.covers(day)), None)
 
 
 def price_periods(

@@ -1,6 +1,6 @@
 """Compare contracts over a window, from the cost statistics."""
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from typing import Any, Literal
@@ -13,25 +13,22 @@ from homeassistant.helpers.recorder import get_instance
 from homeassistant.util import dt as dt_util
 
 from .const import FRANCE_TIME_ZONE
-from .costing import rounded
+from .costing import cent_difference, rounded
 from .data import Contract
 from .readers import HOUR, hourly_changes, read_changes
-from .statistics import CostingStatus, StatisticsWriter
+from .statistics import ActualStatistics, CostingStatus, StatisticsWriter
 
 # kWh: the same hours summed through different statistics.
 _ENERGY_TOLERANCE = 0.001
 
 
 @dataclass(frozen=True, kw_only=True)
-class ContractTotals:
-    """What a contract cost over a window."""
+class Totals:
+    """What a cost took over a window."""
 
-    contract: Contract
     energy: float
     variable: float
     fixed: float
-    tranches: dict[Tranche, tuple[float, float]]
-    """kWh and cost of each tranche."""
 
     @property
     def total(self) -> float:
@@ -45,22 +42,28 @@ class ContractTotals:
 
 
 @dataclass(frozen=True, kw_only=True)
-class ActualTotals:
+class ContractTotals(Totals):
+    """What a contract cost over a window."""
+
+    contract: Contract
+    tranches: dict[Tranche, tuple[float, float]]
+    """kWh and cost of each tranche."""
+
+
+@dataclass(frozen=True, kw_only=True)
+class ActualTotals(Totals):
     """What the contracts in force cost over a window."""
 
-    energy: float
-    variable: float
-    fixed: float
-
-    @property
-    def total(self) -> float:
-        """Variable and fixed cost."""
-        return self.variable + self.fixed
-
-    @property
-    def average_price(self) -> float | None:
-        """Total cost per kWh, None without consumption."""
-        return self.total / self.energy if self.energy else None
+    @classmethod
+    def from_changes(
+        cls, changes: Mapping[str, float], ids: ActualStatistics
+    ) -> ActualTotals:
+        """Read the totals from what each of their statistics grew."""
+        return cls(
+            energy=changes[ids.energy],
+            variable=changes[ids.variable],
+            fixed=changes[ids.fixed],
+        )
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -90,9 +93,7 @@ class Comparison:
         if best is None or not covers(self.actual, best.energy):
             return None
         assert self.actual is not None
-        # From the totals to the cent, so the figures shown add up and equal totals
-        # give 0, not a rounding error.
-        return round(round(self.actual.total, 2) - round(best.total, 2), 2) + 0.0
+        return cent_difference(self.actual.total, best.total)
 
 
 def covers(actual: ActualTotals | None, energy: float) -> bool:
@@ -224,11 +225,7 @@ async def async_compare(  # noqa: PLR0913 - the window, the contracts and where 
             )
         )
     actual = (
-        ActualTotals(
-            energy=changes[actual_ids.energy],
-            variable=changes[actual_ids.variable],
-            fixed=changes[actual_ids.fixed],
-        )
+        ActualTotals.from_changes(changes, actual_ids)
         if actual_ids is not None
         else None
     )
@@ -342,11 +339,7 @@ async def async_series(
             )
             continue
         actual = (
-            ActualTotals(
-                energy=values[actual_ids.energy],
-                variable=values[actual_ids.variable],
-                fixed=values[actual_ids.fixed],
-            )
+            ActualTotals.from_changes(values, actual_ids)
             if actual_ids is not None
             else None
         )

@@ -34,6 +34,7 @@ from .data import (
     Contract,
     contracts,
     in_force,
+    period_on,
     price_periods,
     source_statistic,
 )
@@ -79,10 +80,14 @@ def tranche_at(
         return None
 
 
-def placed_days(calendar: Mapping[date, TempoColor], day: date) -> list[TempoColor]:
-    """Return the colors already placed in the season of `day`."""
+def colors_left(calendar: Mapping[date, TempoColor], day: date) -> tuple[int, int]:
+    """Return the red and white days left in the season of `day`."""
     first, last = season_bounds(season_of(day))
-    return [color for placed, color in calendar.items() if first <= placed <= last]
+    placed = [color for when, color in calendar.items() if first <= when <= last]
+    return (
+        max(0, RED_DAYS - placed.count(TempoColor.RED)),
+        max(0, WHITE_DAYS - placed.count(TempoColor.WHITE)),
+    )
 
 
 async def async_outlook(
@@ -121,7 +126,7 @@ def _timeline(
     while moment < now + _TIMELINE:
         local = moment.astimezone(FRANCE_TIME_ZONE)
         tranche = tranche_at(local, rules, calendar)
-        period = next((item for item in periods if item.covers(local.date())), None)
+        period = period_on(periods, local.date())
         price = period.prices.get(tranche) if tranche and period else None
         if (
             segments
@@ -265,11 +270,7 @@ async def _async_season(
         previous is not None
         and to_date is not None
         and covers(
-            ActualTotals(
-                energy=previous[actual.energy],
-                variable=previous[actual.variable],
-                fixed=previous[actual.fixed],
-            ),
+            ActualTotals.from_changes(previous, actual),
             previous[energy_id],
         )
     ):
@@ -320,7 +321,7 @@ def _project(  # noqa: PLR0913 - the contract, its data and the hours to project
 
     Return None when too few of those hours are known, or no price is known today.
     """
-    period = next((item for item in periods if item.covers(today)), None)
+    period = period_on(periods, today)
     if period is None:
         return None
     hours = _local_hours(start, end)
@@ -471,9 +472,7 @@ def _place_colors(
         key=lambda day: by_day[day],
         reverse=True,
     )
-    placed = placed_days(calendar, today)
-    red_left = max(0, RED_DAYS - placed.count(TempoColor.RED))
-    white_left = max(0, WHITE_DAYS - placed.count(TempoColor.WHITE))
+    red_left, white_left = colors_left(calendar, today)
     colors: dict[date, TempoColor] = {}
     for day in unknown:
         if red_left and day.weekday() < _SATURDAY and day.month in _RED_MONTHS:

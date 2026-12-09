@@ -35,10 +35,18 @@ from .data import (
     contracts,
     gas_contracts,
     in_force,
+    period_on,
     price_periods,
     source_statistic,
 )
-from .insights import DEGREE_DAY_BASE, daily_means, line_heating, weather_fit
+from .insights import (
+    DEGREE_DAY_BASE,
+    daily_means,
+    line_heating,
+    new_profile,
+    profile_means,
+    weather_fit,
+)
 from .prices import GasPricer, HourlyPrices, hourly_prices, price_entities
 from .readers import (
     day_start,
@@ -87,9 +95,7 @@ class _Usage:
     """Days, hours of the day and tranches of one or several statistics."""
 
     days: dict[date, _Day] = field(default_factory=dict)
-    hours: list[list[float]] = field(
-        default_factory=lambda: [[0.0, 0] for _ in range(24)]
-    )
+    hours: list[list[float]] = field(default_factory=new_profile)
     hourly_days: set[date] = field(default_factory=set)
     tranches: dict[str, list[float]] = field(default_factory=dict)
 
@@ -171,9 +177,7 @@ class _Pricer:
         contract = in_force(self._contracts, today)
         if contract is None:
             return None
-        period = next(
-            (item for item in self._periods[contract.uid] if item.covers(today)), None
-        )
+        period = period_on(self._periods[contract.uid], today)
         return (contract, period) if period is not None else None
 
     def gas_today(self, today: date) -> float | None:
@@ -230,9 +234,7 @@ def _usage(
             continue
         for tranche, (energy, cost) in costed.items():
             day.cost += cost
-            item = usage.tranches.setdefault(tranche, [0.0, 0.0])
-            item[0] += energy
-            item[1] += cost
+            _add_tranche(usage.tranches, tranche, energy, cost)
     for start, kwh in daily.items():
         local = start.astimezone(FRANCE_TIME_ZONE)
         day = usage.day(local.date())
@@ -430,6 +432,15 @@ def _estimated(
     }
 
 
+def _add_tranche(
+    tranches: dict[str, list[float]], tranche: str, energy: float, cost: float
+) -> None:
+    """Add the kWh and cost of an hour to the totals of its tranche."""
+    item = tranches.setdefault(tranche, [0.0, 0.0])
+    item[0] += energy
+    item[1] += cost
+
+
 def _tranches_of(
     hours: dict[datetime, float], pricer: _Pricer
 ) -> dict[str, list[float]]:
@@ -438,9 +449,7 @@ def _tranches_of(
     for hour, kwh in hours.items():
         if (costed := pricer.electricity(hour, kwh)) is not None:
             for tranche, (energy, cost) in costed.items():
-                item = tranches.setdefault(tranche, [0.0, 0.0])
-                item[0] += energy
-                item[1] += cost
+                _add_tranche(tranches, tranche, energy, cost)
     return tranches
 
 
@@ -666,14 +675,7 @@ class _Answer:
                         for tranche, item in usage.tranches.items()
                     }
                 ),
-                "profile": (
-                    [
-                        round(total / count, 4) if count else None
-                        for total, count in usage.hours
-                    ]
-                    if usage.hourly_days
-                    else None
-                ),
+                "profile": (profile_means(usage.hours) if usage.hourly_days else None),
             }
         )
         return answer
