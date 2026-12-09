@@ -7,15 +7,10 @@ from elec_tariffs import PricePeriod, Tranche
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.recorder import get_instance
 
-from .comparison import (
-    ActualTotals,
-    compared_window,
-    covers,
-    day_start,
-    read_changes,
-)
+from .comparison import ActualTotals, compared_window, covers
 from .const import FRANCE_TIME_ZONE
 from .data import Contract
+from .readers import day_start, read_changes
 from .statistics import CostingStatus, StatisticsWriter
 
 

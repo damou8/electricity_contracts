@@ -30,7 +30,7 @@ from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.service import async_register_admin_service
 from homeassistant.helpers.typing import ConfigType
 
-from .comparison import DAY, async_compare, comparison_response, day_start
+from .comparison import DAY, async_compare, comparison_response
 from .const import (
     CONF_CONTRACT,
     CONF_END,
@@ -62,6 +62,7 @@ from .coordinator import (
 from .data import contracts
 from .dpe import settings_store
 from .panel import async_register_panel, async_remove_panel, async_setup_frontend
+from .readers import day_start
 from .statistics import async_remove_statistics
 from .weather import async_remove_weather
 from .websocket import async_register_commands

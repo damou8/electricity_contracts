@@ -18,7 +18,6 @@ import probatio as vol
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.storage import Store
 
-from .comparison import day_start
 from .const import DOMAIN
 from .coordinator import ElectricityContractsConfigEntry
 from .heating import (
@@ -26,9 +25,9 @@ from .heating import (
     async_heaters_start,
     async_heating_between,
     heating_window,
-    local_day,
 )
 from .insights import line_heating
+from .readers import day_start, local_day
 
 STORE_VERSION = 1
 

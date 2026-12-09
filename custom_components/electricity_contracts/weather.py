@@ -23,7 +23,6 @@ from homeassistant.components.recorder.models import (
 from homeassistant.components.recorder.statistics import (
     StatisticsRow,
     async_add_external_statistics,
-    get_last_statistics,
 )
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import UnitOfTemperature
@@ -32,9 +31,9 @@ from homeassistant.helpers.recorder import get_instance
 from homeassistant.helpers.storage import Store
 from homeassistant.util.unit_conversion import TemperatureConverter
 
-from .comparison import day_start
 from .const import CONF_TEMPERATURE, CONF_WEATHER, DOMAIN
 from .data import source_object
+from .readers import day_start, last_rows
 from .statistics import async_clear_statistics, async_statistic_first_day
 
 STORE_VERSION: Final = 1
@@ -229,12 +228,9 @@ class WeatherWriter:
             await self._store.async_save(self._written)
 
     async def _async_last_hour(self) -> datetime | None:
-        last = await get_instance(self.hass).async_add_executor_job(
-            lambda: get_last_statistics(
-                self.hass, 1, self.statistic_id, convert_units=False, types={"mean"}
-            )
+        rows = await get_instance(self.hass).async_add_executor_job(
+            last_rows, self.hass, self.statistic_id, 1, {"mean"}
         )
-        rows = last.get(self.statistic_id)
         return datetime.fromtimestamp(rows[0]["start"], UTC) if rows else None
 
     def _metadata(self) -> StatisticMetaData:

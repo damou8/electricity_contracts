@@ -16,20 +16,12 @@ from elec_tariffs import (
 )
 from homeassistant.components.recorder.statistics import (
     StatisticsRow,
-    statistics_during_period,
 )
-from homeassistant.const import UnitOfTemperature
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.recorder import get_instance
 from homeassistant.util import dt as dt_util
 
-from .comparison import (
-    data_end,
-    day_start,
-    hourly_changes,
-    linky_days,
-    narrow_window,
-)
+from .comparison import data_end, narrow_window
 from .const import FRANCE_TIME_ZONE
 from .coordinator import ElectricityContractsConfigEntry
 from .data import (
@@ -40,6 +32,7 @@ from .data import (
     source_statistic,
 )
 from .outlook import RED_DAYS, WHITE_DAYS, placed_days
+from .readers import day_start, hourly_changes, linky_days, temperature_means
 from .weather import outdoor_ids, outdoor_rows, outdoor_statistic
 
 _ESTIMATE_WEEKS = 8
@@ -133,14 +126,8 @@ async def async_insights(
         temperatures = (
             outdoor_rows(
                 entry,
-                statistics_during_period(
-                    hass,
-                    window_start,
-                    window_end,
-                    set(outdoor_ids(entry)),
-                    "hour",
-                    {"temperature": UnitOfTemperature.CELSIUS},
-                    {"mean"},
+                temperature_means(
+                    hass, window_start, window_end, set(outdoor_ids(entry)), "hour"
                 ),
             )
             if temperature_id and (end > start or linky)

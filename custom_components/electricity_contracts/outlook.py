@@ -22,20 +22,11 @@ from elec_tariffs import (
     tempo_day,
 )
 from elec_tariffs import tranche_at as library_tranche_at
-from homeassistant.components.recorder.statistics import statistics_during_period
-from homeassistant.const import UnitOfEnergy
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.recorder import get_instance
 from homeassistant.util import dt as dt_util
 
-from .comparison import (
-    ActualTotals,
-    covers,
-    data_end,
-    day_start,
-    hourly_changes,
-    read_changes,
-)
+from .comparison import ActualTotals, covers, data_end
 from .const import FRANCE_TIME_ZONE
 from .coordinator import ElectricityContractsConfigEntry
 from .costing import daily_totals, hourly_rows
@@ -46,6 +37,7 @@ from .data import (
     price_periods,
     source_statistic,
 )
+from .readers import day_start, energy_changes, hourly_changes, read_changes
 
 # RTE places at most this many days of each color in a season.
 RED_DAYS = 22
@@ -227,14 +219,12 @@ async def _async_season(
         # A day more on each side, to tell daily rows from hourly ones.
         history = [
             (row["start"], row.get("change") or 0.0)
-            for row in statistics_during_period(
+            for row in energy_changes(
                 hass,
                 spent_end - _YEAR_BEFORE - _DAY,
                 season_end - _YEAR_BEFORE + _DAY,
                 {source_id},
                 "hour",
-                {"energy": UnitOfEnergy.KILO_WATT_HOUR},
-                {"change"},
             ).get(source_id, [])
         ]
         recent = hourly_changes(hass, spent_end - _SHAPE_WEEKS, spent_end, [energy_id])[

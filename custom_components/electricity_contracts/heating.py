@@ -17,9 +17,7 @@ from elec_tariffs import (
 from homeassistant.components.recorder.statistics import (
     StatisticsRow,
     get_metadata,
-    statistics_during_period,
 )
-from homeassistant.const import UnitOfEnergy, UnitOfTemperature
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers import device_registry as dr
@@ -27,7 +25,7 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.recorder import get_instance
 from homeassistant.util import dt as dt_util
 
-from .comparison import day_start, hourly_changes, narrow_window
+from .comparison import narrow_window
 from .const import CONF_WEATHER, FRANCE_TIME_ZONE
 from .coordinator import ElectricityContractsConfigEntry
 from .costing import hourly_rows
@@ -42,6 +40,13 @@ from .data import (
 )
 from .insights import DEGREE_DAY_BASE, daily_means, line_heating, weather_fit
 from .prices import GasPricer, HourlyPrices, hourly_prices, price_entities
+from .readers import (
+    day_start,
+    energy_changes,
+    hourly_changes,
+    local_day,
+    temperature_means,
+)
 from .weather import outdoor_fill, outdoor_ids, outdoor_rows, outdoor_statistic
 
 # kWh below which a day is taken as costed in full.
@@ -858,11 +863,6 @@ async def async_before_heaters(
     return before, unestimated
 
 
-def local_day(moment: datetime) -> date:
-    """Return the day of a moment in France."""
-    return moment.astimezone(FRANCE_TIME_ZONE).date()
-
-
 async def async_linky_heating(
     hass: HomeAssistant,
     entry: ElectricityContractsConfigEntry,
@@ -889,24 +889,12 @@ async def async_linky_heating(
     def read() -> tuple[dict[date, float], dict[date, float], dict[date, float]]:
         energy = {
             _day_of(row["start"]): row.get("change") or 0.0
-            for row in statistics_during_period(
-                hass,
-                since,
-                until,
-                {source_id},
-                "day",
-                {"energy": UnitOfEnergy.KILO_WATT_HOUR},
-                {"change"},
-            ).get(source_id, [])
+            for row in energy_changes(hass, since, until, {source_id}, "day").get(
+                source_id, []
+            )
         }
-        temperatures = statistics_during_period(
-            hass,
-            since,
-            until,
-            {*outdoor_ids(entry), *heating.indoor},
-            "day",
-            {"temperature": UnitOfTemperature.CELSIUS},
-            {"mean"},
+        temperatures = temperature_means(
+            hass, since, until, {*outdoor_ids(entry), *heating.indoor}, "day"
         )
         indoor: dict[date, list[float]] = {}
         for statistic_id in heating.indoor:
@@ -1006,15 +994,7 @@ async def async_heating_between(
             return _Read(energy={}, house={}, temperatures={}, metadata={})
         return _Read(
             energy=(
-                statistics_during_period(
-                    hass,
-                    start,
-                    end,
-                    set(measured),
-                    "hour",
-                    {"energy": UnitOfEnergy.KILO_WATT_HOUR},
-                    {"change"},
-                )
+                energy_changes(hass, start, end, set(measured), "hour")
                 if measured
                 else {}
             ),
@@ -1022,15 +1002,7 @@ async def async_heating_between(
             if house_ids
             else {},
             temperatures=(
-                statistics_during_period(
-                    hass,
-                    start,
-                    end,
-                    set(temperatures),
-                    "hour",
-                    {"temperature": UnitOfTemperature.CELSIUS},
-                    {"mean"},
-                )
+                temperature_means(hass, start, end, set(temperatures), "hour")
                 if temperatures
                 else {}
             ),
@@ -1046,23 +1018,11 @@ async def async_heating_between(
     def read_year() -> dict[str, Any]:
         since = end - _YEAR
         return {
-            "year_energy": statistics_during_period(
-                hass,
-                since,
-                end,
-                set(heating.statistics),
-                "day",
-                {"energy": UnitOfEnergy.KILO_WATT_HOUR},
-                {"change"},
+            "year_energy": energy_changes(
+                hass, since, end, set(heating.statistics), "day"
             ),
-            "year_temperature": statistics_during_period(
-                hass,
-                since,
-                end,
-                set(outdoor_ids(entry)),
-                "day",
-                {"temperature": UnitOfTemperature.CELSIUS},
-                {"mean"},
+            "year_temperature": temperature_means(
+                hass, since, end, set(outdoor_ids(entry)), "day"
             ),
         }
 

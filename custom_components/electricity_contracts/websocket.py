@@ -5,7 +5,6 @@ from typing import Any
 
 import probatio as vol
 from elec_tariffs import TEMPO_OFF_PEAK, ContractKind, PricePeriod
-from homeassistant.components.recorder.statistics import get_last_statistics
 from homeassistant.components.websocket_api import async_register_command
 from homeassistant.components.websocket_api.connection import ActiveConnection
 from homeassistant.components.websocket_api.const import (
@@ -31,8 +30,6 @@ from .comparison import (
     async_series,
     comparison_response,
     data_end,
-    day_start,
-    linky_days,
 )
 from .const import CONF_TEMPERATURE, DOMAIN, FRANCE_TIME_ZONE
 from .coordinator import (
@@ -52,6 +49,7 @@ from .dpe import SETTINGS_SCHEMA, async_dpe, async_save_settings
 from .heating import async_heating
 from .insights import async_insights
 from .outlook import async_outlook
+from .readers import day_start, last_rows, linky_days
 from .statistics import SeriesStatus
 from .weather import outdoor_fill, outdoor_source, outdoor_statistic
 
@@ -202,9 +200,7 @@ def _steps(hass: HomeAssistant, ids: set[str]) -> dict[str, str]:
     """Tell, from its last two rows, whether each statistic is hourly or daily."""
     steps: dict[str, str] = {}
     for statistic_id in ids:
-        rows = get_last_statistics(
-            hass, 2, statistic_id, convert_units=False, types={"sum", "mean"}
-        ).get(statistic_id, [])
+        rows = last_rows(hass, statistic_id, 2, {"sum", "mean"})
         if len(rows) == 2:  # noqa: PLR2004 - the last two rows
             daily = last_rows_daily([row["start"] for row in rows])
             steps[statistic_id] = "day" if daily else "hour"

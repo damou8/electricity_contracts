@@ -18,8 +18,6 @@ from elec_tariffs import (
 from homeassistant.components.recorder.models import StatisticMeanType
 from homeassistant.components.recorder.statistics import (
     async_list_statistic_ids,
-    get_last_statistics,
-    get_metadata,
 )
 from homeassistant.components.sensor import DOMAIN as SENSOR_DOMAIN
 from homeassistant.components.sensor import SensorDeviceClass
@@ -114,6 +112,7 @@ from .data import (
     parse_time_range,
     periods_overlap,
 )
+from .readers import last_rows, statistic_metadata
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -385,12 +384,9 @@ async def async_validate_statistic(
     InvalidStatisticError otherwise.
     """
     recorder = get_instance(hass)
-    metadata = await recorder.async_add_executor_job(
-        lambda: get_metadata(hass, statistic_ids={statistic_id})
-    )
-    if statistic_id not in metadata:
+    meta = await recorder.async_add_executor_job(statistic_metadata, hass, statistic_id)
+    if meta is None:
         raise InvalidStatisticError(reason="statistic_not_found")
-    _, meta = metadata[statistic_id]
     # Costing what the integration writes would count its own results.
     if meta["source"] == DOMAIN:
         raise InvalidStatisticError(reason="statistic_ours")
@@ -398,12 +394,9 @@ async def async_validate_statistic(
         raise InvalidStatisticError(reason="statistic_not_energy")
     if not meta["has_sum"]:
         raise InvalidStatisticError(reason="statistic_no_sum")
-    last = await recorder.async_add_executor_job(
-        lambda: get_last_statistics(
-            hass, 2, statistic_id, convert_units=False, types={"sum"}
-        )
+    rows = await recorder.async_add_executor_job(
+        last_rows, hass, statistic_id, 2, {"sum"}
     )
-    rows = last.get(statistic_id)
     if not rows:
         raise InvalidStatisticError(reason="statistic_no_data")
     if not daily and last_rows_daily([row["start"] for row in rows]):
@@ -417,12 +410,11 @@ async def async_validate_temperature(hass: HomeAssistant, statistic_id: str) -> 
 
     Raise InvalidStatisticError otherwise.
     """
-    metadata = await get_instance(hass).async_add_executor_job(
-        lambda: get_metadata(hass, statistic_ids={statistic_id})
+    meta = await get_instance(hass).async_add_executor_job(
+        statistic_metadata, hass, statistic_id
     )
-    if statistic_id not in metadata:
+    if meta is None:
         raise InvalidStatisticError(reason="statistic_not_found")
-    _, meta = metadata[statistic_id]
     if meta["unit_of_measurement"] not in TemperatureConverter.VALID_UNITS:
         raise InvalidStatisticError(reason="statistic_not_temperature")
     if meta["mean_type"] != StatisticMeanType.ARITHMETIC:
@@ -439,12 +431,11 @@ async def async_validate_price_entity(hass: HomeAssistant, entity_id: str) -> No
 
     Raise InvalidStatisticError otherwise.
     """
-    metadata = await get_instance(hass).async_add_executor_job(
-        lambda: get_metadata(hass, statistic_ids={entity_id})
+    meta = await get_instance(hass).async_add_executor_job(
+        statistic_metadata, hass, entity_id
     )
-    if entity_id not in metadata:
+    if meta is None:
         raise InvalidStatisticError(reason="price_entity_not_found")
-    _, meta = metadata[entity_id]
     # The costs are in euros: a price in cents would make them 100 times too high.
     if meta["unit_of_measurement"] not in _PRICE_UNITS:
         raise InvalidStatisticError(reason="price_entity_not_per_kwh")
@@ -569,10 +560,10 @@ class ElectricityContractsConfigFlow(ConfigFlow, domain=DOMAIN):
             return title in NO_METER_TITLES.values()
         if statistic_id.split(":", 1)[-1] in title:
             return True
-        metadata = await get_instance(self.hass).async_add_executor_job(
-            lambda: get_metadata(self.hass, statistic_ids={statistic_id})
+        meta = await get_instance(self.hass).async_add_executor_job(
+            statistic_metadata, self.hass, statistic_id
         )
-        name = metadata[statistic_id][1]["name"] if statistic_id in metadata else None
+        name = meta["name"] if meta is not None else None
         return title == (name or statistic_id)
 
     async def async_step_reconfigure(

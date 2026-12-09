@@ -29,9 +29,6 @@ from elec_tariffs import (
     season_bounds,
     season_of,
 )
-from homeassistant.components.recorder.statistics import (
-    get_last_statistics,
-)
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
@@ -42,7 +39,6 @@ from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
 
-from .comparison import async_wait_for_recorder
 from .const import (
     CONF_RTE_CLIENT_ID,
     CONF_RTE_CLIENT_SECRET,
@@ -63,6 +59,7 @@ from .data import (
     gas_contracts,
     source_statistic,
 )
+from .readers import async_wait_for_recorder, last_rows
 from .statistics import (
     ClearFailedError,
     CostingStatus,
@@ -364,10 +361,7 @@ class ElectricityContractsCoordinator(DataUpdateCoordinator[ElectricityContracts
             return None
         last = await get_instance(self.hass).async_add_executor_job(
             lambda: [
-                get_last_statistics(
-                    self.hass, 1, statistic_id, convert_units=False, types={"sum"}
-                ).get(statistic_id)
-                for statistic_id in ids
+                last_rows(self.hass, statistic_id, 1, {"sum"}) for statistic_id in ids
             ]
         )
         starts = [rows[0]["start"] for rows in last if rows]
