@@ -836,6 +836,14 @@ const STYLE = `
 .contract-chip .kva { opacity: 0.75; }
 .contract-chip svg { width: 20px; height: 20px; fill: currentColor; transition: transform 0.15s; }
 .contract-chip[aria-expanded="true"] svg { transform: rotate(180deg); }
+/* On a phone, the contract and the source go on a second row: one row cut the
+   title and the contract's name. */
+@media (max-width: 600px) {
+  .toolbar:has(.contract-chips > *) { flex-wrap: wrap; height: auto; min-height: var(--header-height, 56px); padding-bottom: 8px; row-gap: 0; }
+  .toolbar:has(.contract-chips > *) h1 { flex: 1 1 calc(100% - 64px); line-height: var(--header-height, 56px); }
+  .toolbar .contract-chips { max-width: none; flex: 1 1 auto; margin-left: 8px; }
+  .toolbar select { max-width: 45%; }
+}
 .facts { margin: -4px 0 8px; }
 main {
   max-width: 1040px;
@@ -3261,16 +3269,18 @@ class ElectricityContractsPanel extends HTMLElement {
         );
       }),
     );
-    // A time under each change of price, unless too close to the one before.
-    let shown = -1;
+    // A time under each change of price, unless too close to the one before:
+    // "Maintenant" takes twice the room of a time.
+    let free = 0;
     const ticks = h(
       "div",
       { class: "ribbon-ticks", "aria-hidden": "true" },
       segments.map((segment, index) => {
         const left = (Date.parse(segment.start) - start) / span;
-        if (index > 0 && (left - shown < 0.12 || left > 0.9)) return null;
-        shown = left;
-        return h("span", { style: { left: `${left * 100}%` } }, index === 0 ? this._t("nowLabel") : this._time(segment.start));
+        if (index > 0 && (left < free || left > 0.9)) return null;
+        const label = index === 0 ? this._t("nowLabel") : this._time(segment.start);
+        free = left + Math.max(0.12, 0.025 * label.length);
+        return h("span", { style: { left: `${left * 100}%` } }, label);
       }),
     );
     const tempo = this._insights && this._insights.tempo;
