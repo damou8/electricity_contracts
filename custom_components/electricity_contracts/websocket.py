@@ -1,6 +1,6 @@
 """WebSocket commands behind the Contracts page."""
 
-from datetime import date, datetime, timedelta
+from datetime import date
 from typing import Any
 
 import probatio as vol
@@ -36,7 +36,7 @@ from .coordinator import (
     ElectricityContractsConfigEntry,
     ElectricityContractsCoordinator,
 )
-from .costing import last_rows_daily
+from .costing import last_rows_daily, rounded
 from .data import (
     Contract,
     Heating,
@@ -49,11 +49,10 @@ from .dpe import SETTINGS_SCHEMA, async_dpe, async_save_settings
 from .heating import async_heating
 from .insights import async_insights
 from .outlook import async_outlook
-from .readers import day_start, last_rows, linky_days
+from .readers import HOUR, day_end, day_start, last_rows, linky_days, local_day
 from .statistics import SeriesStatus
 from .weather import outdoor_fill, outdoor_source, outdoor_statistic
 
-_HOUR = timedelta(hours=1)
 # Longer windows are split into months.
 _MAX_DAYS_BY_DAY = 62
 
@@ -74,10 +73,6 @@ def async_register_commands(hass: HomeAssistant) -> None:
     async_register_command(hass, ws_outlook)
     async_register_command(hass, ws_dpe)
     async_register_command(hass, ws_dpe_save)
-
-
-def _local_day(moment: datetime) -> str:
-    return moment.astimezone(FRANCE_TIME_ZONE).date().isoformat()
 
 
 def _loaded_entry(
@@ -187,10 +182,8 @@ def _inputs(
 def _read_ids(entry: ConfigEntry, heating: Heating) -> list[str]:
     """Return the statistics other than the meter that the entry reads."""
     outdoor = entry.options.get(CONF_TEMPERATURE)
-    water = [heating.water_statistic] if heating.water_statistic else []
     return [
-        *heating.statistics,
-        *water,
+        *heating.read_statistics,
         *([outdoor] if outdoor else []),
         *heating.indoor,
     ]
@@ -240,14 +233,14 @@ async def ws_entries(
                 "entry_id": entry.entry_id,
                 "title": entry.title,
                 "meter": meter,
-                "first_day": _local_day(first) if first else None,
+                "first_day": local_day(first).isoformat() if first else None,
                 # With the days the Linky only gave in total, which have no cost.
                 "energy_first_day": (
                     coordinator.data.sources.first_day.isoformat()
                     if meter and end
                     else None
                 ),
-                "last_day": _local_day(end - _HOUR) if end else None,
+                "last_day": local_day(end - HOUR).isoformat() if end else None,
                 "contracts": [
                     _contract(
                         contract,
@@ -305,7 +298,7 @@ async def ws_compare(
         status=coordinator.data.costing,
         contracts=contracts(entry),
         start=day_start(start),
-        end=day_start(end + timedelta(days=1)),
+        end=day_end(end),
     )
     source_id = source_statistic(entry)
     days = (
@@ -314,7 +307,7 @@ async def ws_compare(
             hass,
             source_id,
             day_start(start),
-            day_start(end + timedelta(days=1)),
+            day_end(end),
         )
         if source_id
         else {}
@@ -349,9 +342,7 @@ async def ws_compare(
                     "contracts": {
                         uid: round(cost, 2) for uid, cost in bucket.contracts.items()
                     },
-                    "actual": (
-                        round(bucket.actual, 2) if bucket.actual is not None else None
-                    ),
+                    "actual": (rounded(bucket.actual, 2)),
                     "daily": bucket.daily,
                     "daily_energy": round(bucket.daily_energy, 3),
                 }
@@ -392,7 +383,7 @@ async def ws_bill(
         contract=contract,
         periods=price_periods(hass, contract, coordinator.data.sources.official_prices),
         start=day_start(start),
-        end=day_start(end + timedelta(days=1)),
+        end=day_end(end),
     )
     connection.send_result(msg["id"], bill_response(bill))
 
@@ -421,7 +412,7 @@ async def ws_insights(
             hass,
             entry=entry,
             start=day_start(start),
-            end=day_start(end + timedelta(days=1)),
+            end=day_end(end),
         ),
     )
 
@@ -450,7 +441,7 @@ async def ws_heating(
             hass,
             entry=entry,
             start=day_start(start),
-            end=day_start(end + timedelta(days=1)),
+            end=day_end(end),
         ),
     )
 

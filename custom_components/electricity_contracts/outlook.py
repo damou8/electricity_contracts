@@ -37,7 +37,14 @@ from .data import (
     price_periods,
     source_statistic,
 )
-from .readers import day_start, energy_changes, hourly_changes, read_changes
+from .readers import (
+    HOUR,
+    day_end,
+    day_start,
+    energy_changes,
+    hourly_changes,
+    read_changes,
+)
 
 # RTE places at most this many days of each color in a season.
 RED_DAYS = 22
@@ -48,7 +55,6 @@ _RED_MONTHS = (11, 12, 1, 2, 3)
 _SATURDAY = 5
 _SUNDAY = 6
 
-_HOUR = timedelta(hours=1)
 _DAY = timedelta(days=1)
 # The typical day the daily totals are spread with.
 _SHAPE_WEEKS = timedelta(weeks=8)
@@ -178,14 +184,14 @@ async def _async_season(
         return None
     first_day, last_day = season_bounds(season_of(today))
     season_start = day_start(first_day)
-    season_end = day_start(last_day + timedelta(days=1))
+    season_end = day_end(last_day)
     spent_start = max(season_start, status.first_hour)
     spent_end = max(min(available, season_end), spent_start)
     previous_first, previous_last = season_bounds(
         season_of(first_day - timedelta(days=1))
     )
     previous_start = day_start(previous_first)
-    previous_end = day_start(previous_last + timedelta(days=1))
+    previous_end = day_end(previous_last)
     actual = coordinator.costing.actual_statistics()
     contract_ids = coordinator.costing.contract_statistics(contract.uid, contract.kind)
     energy_id = contract_ids.energy
@@ -276,7 +282,7 @@ async def _async_season(
         "end": last_day.isoformat(),
         # None until the season has an hour: not the last day of the one before.
         "until": (
-            (spent_end - _HOUR).astimezone(FRANCE_TIME_ZONE).date().isoformat()
+            (spent_end - HOUR).astimezone(FRANCE_TIME_ZONE).date().isoformat()
             if spent_end > season_start
             else None
         ),
@@ -338,7 +344,7 @@ def _local_hours(start: datetime, end: datetime) -> list[datetime]:
     moment = start
     while moment < end:
         hours.append(moment.astimezone(FRANCE_TIME_ZONE))
-        moment += _HOUR
+        moment += HOUR
     return hours
 
 
@@ -364,7 +370,7 @@ def _history(
     starts = [(dt_util.utc_from_timestamp(start), energy) for start, energy in rows]
     hours = {_wall(hour.start): hour.kwh for hour in hourly_rows(starts)}
     for day, energy in daily_totals(starts).items():
-        day_hours = _local_hours(day_start(day), day_start(day + _DAY))
+        day_hours = _local_hours(day_start(day), day_end(day))
         for hour, value in zip(day_hours, shape.spread(day_hours, energy), strict=True):
             hours[_wall(hour)] = value
     return hours

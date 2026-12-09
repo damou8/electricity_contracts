@@ -13,6 +13,7 @@ from homeassistant.helpers.recorder import get_instance
 from homeassistant.util import dt as dt_util
 
 from .const import FRANCE_TIME_ZONE
+from .costing import rounded
 from .data import Contract
 from .readers import HOUR, hourly_changes, read_changes
 from .statistics import CostingStatus, StatisticsWriter
@@ -378,7 +379,7 @@ def comparison_response(comparison: Comparison) -> dict[str, Any]:
             "variable_cost": round(item.variable, 2),
             "fixed_cost": round(item.fixed, 2),
             "total_cost": round(item.total, 2),
-            "average_price": _round(item.average_price, 4),
+            "average_price": rounded(item.average_price, 4),
             "tranches": {
                 tranche.value: {"energy": round(energy, 3), "cost": round(cost, 2)}
                 for tranche, (energy, cost) in item.tranches.items()
@@ -398,14 +399,10 @@ def comparison_response(comparison: Comparison) -> dict[str, Any]:
                 "variable_cost": round(actual.variable, 2),
                 "fixed_cost": round(actual.fixed, 2),
                 "total_cost": round(actual.total, 2),
-                "average_price": _round(actual.average_price, 4),
+                "average_price": rounded(actual.average_price, 4),
             }
             if actual is not None
             else None
         ),
-        "saving": _round(comparison.saving, 2),
+        "saving": rounded(comparison.saving, 2),
     }
-
-
-def _round(value: float | None, digits: int) -> float | None:
-    return round(value, digits) if value is not None else None

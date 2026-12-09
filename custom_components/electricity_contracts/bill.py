@@ -1,7 +1,7 @@
 """The bill a contract would have produced over a window."""
 
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import datetime
 
 from elec_tariffs import PricePeriod, Tranche
 from homeassistant.core import HomeAssistant
@@ -10,7 +10,7 @@ from homeassistant.helpers.recorder import get_instance
 from .comparison import ActualTotals, compared_window, covers
 from .const import FRANCE_TIME_ZONE
 from .data import Contract
-from .readers import day_start, read_changes
+from .readers import day_end, day_start, read_changes
 from .statistics import CostingStatus, StatisticsWriter
 
 
@@ -108,9 +108,7 @@ async def async_bill(  # noqa: PLR0913 - the contract, its prices, the window, w
     windows: list[tuple[PricePeriod, datetime, datetime]] = []
     for period in periods:
         period_start = max(start, day_start(period.start))
-        period_end = (
-            min(end, day_start(period.end + timedelta(days=1))) if period.end else end
-        )
+        period_end = min(end, day_end(period.end)) if period.end else end
         if period_end > period_start:
             windows.append((period, period_start, period_end))
     period_ids = [ids.fixed, *ids.tranche_energy.values(), *ids.tranche_cost.values()]

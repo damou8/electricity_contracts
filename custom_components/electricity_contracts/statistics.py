@@ -71,7 +71,6 @@ _LOGGER = logging.getLogger(__name__)
 COSTING_VERSION = 4
 STATE_VERSION = 1
 ACTUAL = "actual"
-_HOUR = timedelta(hours=1)
 _EPOCH = datetime(2000, 1, 1, tzinfo=UTC)
 # How far before the last hour written to read the source again, so that a daily
 # row can be told from an hourly one by the rows around it.

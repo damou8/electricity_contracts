@@ -2,7 +2,6 @@
 
 import logging
 import secrets
-from datetime import timedelta
 from types import MappingProxyType
 from typing import Any
 
@@ -62,7 +61,7 @@ from .coordinator import (
 from .data import contracts
 from .dpe import settings_store
 from .panel import async_register_panel, async_remove_panel, async_setup_frontend
-from .readers import day_start
+from .readers import day_end, day_start
 from .statistics import async_remove_statistics
 from .weather import async_remove_weather
 from .websocket import async_register_commands
@@ -137,7 +136,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
             status=coordinator.data.costing,
             contracts=selected,
             start=day_start(start),
-            end=day_start(end + timedelta(days=1)),
+            end=day_end(end),
         )
         return comparison_response(comparison)
 

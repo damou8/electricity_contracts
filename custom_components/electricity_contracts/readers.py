@@ -34,6 +34,16 @@ def day_start(day: date) -> datetime:
     return datetime.combine(day, time(), FRANCE_TIME_ZONE).astimezone(UTC)
 
 
+def day_end(day: date) -> datetime:
+    """Return local midnight at the end of a day, in UTC: the start of the next."""
+    return day_start(day + _DAY)
+
+
+def local_time(timestamp: float) -> datetime:
+    """Return the moment of a recorder row's timestamp, in France."""
+    return dt_util.utc_from_timestamp(timestamp).astimezone(FRANCE_TIME_ZONE)
+
+
 def local_day(moment: datetime) -> date:
     """Return the day of a moment in France."""
     return moment.astimezone(FRANCE_TIME_ZONE).date()

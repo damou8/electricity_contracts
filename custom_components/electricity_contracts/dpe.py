@@ -24,10 +24,11 @@ from .heating import (
     async_before_heaters,
     async_heaters_start,
     async_heating_between,
+    fitted,
     heating_window,
 )
 from .insights import line_heating
-from .readers import day_start, local_day
+from .readers import day_end, day_start, local_day
 
 STORE_VERSION = 1
 
@@ -126,10 +127,6 @@ def _mean_temperature(setpoint: float, setback: float) -> float:
     return setpoint - setback * _NIGHT_SHARE
 
 
-def _fitted(weather: dict[str, Any] | None) -> bool:
-    return bool(weather and weather["slope"] and weather["slope"] > 0)
-
-
 def _conventional(answer: dict[str, Any], settings: dict[str, float]) -> dict[str, Any]:
     """Say how much more heating the DPE's setpoint takes than the home's.
 
@@ -141,10 +138,10 @@ def _conventional(answer: dict[str, Any], settings: dict[str, float]) -> dict[st
     The days estimated before the window move with their own line.
     """
     parts: list[tuple[dict[str, Any], list[dict[str, Any]]]] = []
-    if _fitted(answer["weather"]):
+    if fitted(answer["weather"]):
         days = answer["days"] if answer["measured"] else answer["weather_days"]
         parts.append((answer["weather"], days))
-    if (before := answer.get("before")) and _fitted(before["weather"]):
+    if (before := answer.get("before")) and fitted(before["weather"]):
         parts.append((before["weather"], before["weather_days"]))
     if not parts:
         return {"applied": False, "extra": 0.0}
@@ -306,8 +303,8 @@ async def async_dpe(
     tab's window. `unestimated` gives the Linky's days before that the label
     leaves out, for want of an outdoor temperature, and whether Open-Meteo is on.
     """
-    start = day_start(_year_before(end) + timedelta(days=1))
-    stop = day_start(end + timedelta(days=1))
+    start = day_end(_year_before(end))
+    stop = day_end(end)
     first, last = heating_window(entry, start, stop)
     # Whole days only, like the days the label counts: today's hours wait.
     end_at = max(first, day_start(local_day(last)))

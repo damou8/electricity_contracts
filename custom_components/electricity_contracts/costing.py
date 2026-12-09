@@ -115,7 +115,12 @@ class Waiting:
     day: date
 
 
-def in_force(day: date, active_from: date | None, active_to: date | None) -> bool:
+def rounded(value: float | None, digits: int) -> float | None:
+    """Round a value; None stays None."""
+    return round(value, digits) if value is not None else None
+
+
+def day_in_force(day: date, active_from: date | None, active_to: date | None) -> bool:
     """Tell whether a contract in force from `active_from` to `active_to` was on `day`.
 
     Without `active_from`, the contract is only compared.
@@ -175,7 +180,7 @@ class ContractInput:
 
     def active_on(self, day: date) -> bool:
         """Tell whether the contract was in force on `day`."""
-        return in_force(day, self.active_from, self.active_to)
+        return day_in_force(day, self.active_from, self.active_to)
 
 
 @dataclass(frozen=True, kw_only=True)

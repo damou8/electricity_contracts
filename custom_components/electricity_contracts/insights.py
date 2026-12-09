@@ -24,6 +24,7 @@ from homeassistant.util import dt as dt_util
 from .comparison import data_end, narrow_window
 from .const import FRANCE_TIME_ZONE
 from .coordinator import ElectricityContractsConfigEntry
+from .costing import rounded
 from .data import (
     Contract,
     contracts,
@@ -32,7 +33,15 @@ from .data import (
     source_statistic,
 )
 from .outlook import RED_DAYS, WHITE_DAYS, placed_days
-from .readers import day_start, hourly_changes, linky_days, temperature_means
+from .readers import (
+    HOUR,
+    day_end,
+    day_start,
+    hourly_changes,
+    linky_days,
+    local_time,
+    temperature_means,
+)
 from .weather import outdoor_ids, outdoor_rows, outdoor_statistic
 
 _ESTIMATE_WEEKS = 8
@@ -40,7 +49,6 @@ _ESTIMATE_WEEKS = 8
 _BASELOAD_HOURS = (3, 4)
 _QUIET_NIGHTS = 0.1
 _YEAR = timedelta(days=365)
-_HOUR = timedelta(hours=1)
 _YEAR_HOURS = 8760
 # Heating degree days count the degrees below a base, from each day's mean. The
 # base is where the heating starts: fitted on the days, from 10 to 20 °C, and
@@ -51,10 +59,6 @@ _MIN_FIT_DAYS = 14
 _SINGULAR = 1e-9
 # Below this mean square (kWh²), fits are exact: rounding must not rank them.
 _FLOOR = 1e-12
-
-
-def _local(timestamp: float) -> datetime:
-    return dt_util.utc_from_timestamp(timestamp).astimezone(FRANCE_TIME_ZONE)
 
 
 async def async_insights(
@@ -143,7 +147,7 @@ async def async_insights(
     profile = [[0.0, 0] for _ in range(24)]
     nights: dict[date, float] = {}
     for timestamp, energy in hours.get(ids.energy, []):
-        local = _local(timestamp)
+        local = local_time(timestamp)
         day = days.setdefault(local.date(), {"energy": 0.0, "cost": 0.0, "hours": 0})
         day["energy"] += energy
         day["hours"] += 1
@@ -153,7 +157,7 @@ async def async_insights(
         profile[local.hour][1] += 1
     for statistic_id in costs:
         for timestamp, cost in hours.get(statistic_id, []):
-            if (costed := days.get(_local(timestamp).date())) is not None:
+            if (costed := days.get(local_time(timestamp).date())) is not None:
                 costed["cost"] += cost
     temperature = daily_means(temperatures)
 
@@ -218,9 +222,7 @@ def _peak(local: datetime) -> bool:
 
 def _whole(day: date, values: dict[str, float]) -> bool:
     """Tell whether every hour of a French day has a value, 23 to 25 of them."""
-    return values["hours"] * _HOUR >= day_start(day + timedelta(days=1)) - day_start(
-        day
-    )
+    return values["hours"] * HOUR >= day_end(day) - day_start(day)
 
 
 def daily_means(rows: list[StatisticsRow]) -> dict[date, float]:
@@ -228,7 +230,7 @@ def daily_means(rows: list[StatisticsRow]) -> dict[date, float]:
     by_day: dict[date, list[float]] = {}
     for row in rows:
         if (mean := row.get("mean")) is not None:
-            by_day.setdefault(_local(row["start"]).date(), []).append(mean)
+            by_day.setdefault(local_time(row["start"]).date(), []).append(mean)
     return {day: sum(values) / len(values) for day, values in by_day.items()}
 
 
@@ -326,12 +328,12 @@ def weather_fit(
             if pairs
             else None
         ),
-        "slope": round(slope, 3) if slope is not None else None,
-        "intercept": round(intercept, 2) if intercept is not None else None,
+        "slope": rounded(slope, 3),
+        "intercept": rounded(intercept, 2),
         "linear": round(curve["linear"], 4) if curve else None,
         "square": round(curve["square"], 6) if curve else None,
         "reach": round(curve["reach"], 2) if curve else None,
-        "heating_share": round(share, 4) if share is not None else None,
+        "heating_share": rounded(share, 4),
     }
 
 
@@ -478,7 +480,7 @@ def _tempo(
     # What the same day of the week consumed lately, in and out of peak hours.
     same_days: dict[date, list[float]] = {}
     for timestamp, energy in recent:
-        local = _local(timestamp)
+        local = local_time(timestamp)
         if local.weekday() == tomorrow.weekday():
             split = same_days.setdefault(local.date(), [0.0, 0.0])
             split[0 if _peak(local) else 1] += energy
