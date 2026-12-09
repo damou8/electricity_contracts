@@ -93,6 +93,8 @@ OFFERED_KVA: Final[dict[ContractKind, tuple[int, ...]]] = {
 # Off-peak hours, Tempo days, price changes and RTE's publication times are French
 # local time, whatever the server's time zone.
 FRANCE_TIME_ZONE: Final = ZoneInfo("Europe/Paris")
+# Every price is in euros, whatever the server's currency.
+CURRENCY: Final = "EUR"
 # RTE publishes tomorrow's color around 10:40; ask a little later.
 TOMORROW_PUBLISHED: Final = time(11)
 TOMORROW_JITTER_MINUTES: Final = 20

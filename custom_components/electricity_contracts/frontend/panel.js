@@ -38,7 +38,7 @@ const STRINGS = {
     measuredOnly: "measured days only",
     estimatedFromLinky: "estimated from the Linky",
     ofTheElectricityMeasured: "of the electricity consumption, measured days only",
-    heatingMissing: "{count} days without an outdoor temperature or a Linky reading aren't counted.",
+    heatingMissing: "The count leaves out {days} without an outdoor temperature or a Linky reading.",
     ofWhichEstimated: "of which {energy} estimated",
     heatingByDayGasInfo: "What the heating used each day, at the price of the gas contract in force that day, with its share of the subscription. Below, the average outdoor temperature of each day.",
     whereHeatingGoes: "Where the heating goes",
@@ -49,7 +49,7 @@ const STRINGS = {
     homeEnergyInfo: "What the home spent on energy over the period, excluding the subscriptions: gas for the heating and the hot water, and electricity.",
     homeEnergyKwh: "Without a gas contract, in kWh.",
     heatingProfile: "Heating, typical day",
-    heatingProfileInfo: "What the heating uses at each hour of the day, on average over the {days} days with hourly values.",
+    heatingProfileInfo: "What the heating uses at each hour of the day, on average over the days with hourly values ({days}).",
     heatingWeatherInfo: "Each dot is a day with its outdoor temperature and what the heating used. Below {base}, it uses on average {slope} more a day per degree colder, {cost} at the average price of your heating.",
     estimatedHeatingInfo: "Without heating statistics, the heating is estimated from the whole consumption: how much it rises on cold days.",
     waterEstimatedInfo: "Your heating statistics include the hot water. The hot water of a day counts for {energy} at most. That is the median of the days at {base} or more outside over the last 12 months. On such a day, everything they use counts as hot water when it is twice that or less.",
@@ -94,8 +94,8 @@ const STRINGS = {
     dpeSetpoint: "Heating temperature by day",
     dpeSetback: "Lowered at night, 22:00 to 6:00",
     dpeInfoNotOfficial: "This is not a real DPE: an assessor rates the home itself (insulation, windows, heating system), not what you used.",
-    dpePartial: "Your data starts on {start}: the label only covers {days} days instead of a year.",
-    dpeNoWeather: "The label only covers {days} days, from {start}. Before that, there's no outdoor temperature to estimate the heating from the Linky.",
+    dpePartial: "Your data starts on {start}: the label only covers {days} instead of a year.",
+    dpeNoWeather: "The label only covers {days}, from {start}. Before that, there's no outdoor temperature to estimate the heating from the Linky.",
     dpeOpenMeteo: "Turn on Open-Meteo weather in the integration's options to cover the whole year.",
     dpeNoData: "Not enough heating data over the last 12 months to compute a label.",
     dpeSettings: "Settings",
@@ -225,7 +225,7 @@ const STRINGS = {
     from: "From",
     to: "To",
     window: "{start} to {end}",
-    windowDays: "{window} · {count} days of data",
+    windowDays: "{window} · {days} of data",
     costsFrom: "costs start on {date}",
     fromTo: "{start} to {end}",
     noCosts: "This period has no cost. Before {date}, the Linky gives only one value a day. The price depends on the hour, so these days can't be costed.",
@@ -261,7 +261,6 @@ const STRINGS = {
     amount: "Amount",
     subscription: "Subscription",
     subscriptionYear: "{amount}/year",
-    days: "{count} days",
     consumption: "Consumption",
     same: "Same as what you paid",
     ranking: "Ranking",
@@ -295,7 +294,7 @@ const STRINGS = {
     nightlyLowKey: "Lowest of each night",
     oneDayKey: "A day",
     trend: "Trend",
-    profileInfo: "The average consumption of each hour, over the {days} days of the period.",
+    profileInfo: "The average consumption of each hour, over the days of the period ({days}).",
     offPeakLead: "in off-peak hours",
     aDay: "a day",
     peakAt: "peak at {hour}",
@@ -376,7 +375,7 @@ const STRINGS = {
     measuredOnly: "jours mesurés seulement",
     estimatedFromLinky: "estimés à partir du Linky",
     ofTheElectricityMeasured: "de la consommation d'électricité, jours mesurés seulement",
-    heatingMissing: "{count} jours sans température extérieure ou sans relevé du Linky ne sont pas comptés.",
+    heatingMissing: "Le calcul laisse de côté {days} sans température extérieure ou sans relevé du Linky.",
     ofWhichEstimated: "dont {energy} estimés",
     heatingByDayGasInfo: "Ce que le chauffage a consommé chaque jour, au prix du contrat de gaz en vigueur ce jour-là, avec sa part de l'abonnement. Dessous, la température extérieure moyenne de chaque jour.",
     whereHeatingGoes: "Où va le chauffage",
@@ -387,7 +386,7 @@ const STRINGS = {
     homeEnergyInfo: "Ce que la maison a dépensé en énergie sur la période, hors abonnements : le gaz du chauffage et de l'eau chaude, et l'électricité.",
     homeEnergyKwh: "Sans contrat de gaz, en kWh.",
     heatingProfile: "Journée type du chauffage",
-    heatingProfileInfo: "Ce que le chauffage consomme à chaque heure de la journée, en moyenne sur les {days} jours connus heure par heure.",
+    heatingProfileInfo: "Ce que le chauffage consomme à chaque heure de la journée, en moyenne sur les jours connus heure par heure ({days}).",
     heatingWeatherInfo: "Chaque point est une journée avec sa température extérieure et ce que le chauffage a consommé. Sous {base}, il consomme en moyenne {slope} de plus par jour et par degré de moins, soit {cost} au prix moyen de votre chauffage.",
     estimatedHeatingInfo: "Sans statistique de chauffage, le chauffage est estimé à partir de toute la consommation : ce qu'elle augmente les jours froids.",
     waterEstimatedInfo: "Vos statistiques de chauffage incluent l'eau chaude. L'eau chaude d'un jour compte pour {energy} au plus. C'est la médiane des jours à {base} ou plus dehors sur les 12 derniers mois. Un tel jour, tout ce qu'elles consomment compte comme de l'eau chaude quand c'est le double ou moins.",
@@ -432,8 +431,8 @@ const STRINGS = {
     dpeSetpoint: "Température de chauffage le jour",
     dpeSetback: "Baisse la nuit, de 22 h à 6 h",
     dpeInfoNotOfficial: "Ce n'est pas un vrai DPE : un diagnostiqueur calcule l'étiquette d'après le logement lui-même (isolation, fenêtres, système de chauffage), pas d'après ce que vous avez consommé.",
-    dpePartial: "Vos données commencent le {start} : l'étiquette ne couvre que {days} jours au lieu d'une année.",
-    dpeNoWeather: "L'étiquette ne couvre que {days} jours, à partir du {start}. Avant, il manque la température extérieure pour estimer le chauffage à partir du Linky.",
+    dpePartial: "Vos données commencent le {start} : l'étiquette ne couvre que {days} au lieu d'une année.",
+    dpeNoWeather: "L'étiquette ne couvre que {days}, à partir du {start}. Avant, il manque la température extérieure pour estimer le chauffage à partir du Linky.",
     dpeOpenMeteo: "Activez la météo Open-Meteo dans les options de l'intégration pour couvrir toute l'année.",
     dpeNoData: "Pas assez de données de chauffage sur les 12 derniers mois pour calculer une étiquette.",
     dpeSettings: "Réglages",
@@ -563,7 +562,7 @@ const STRINGS = {
     from: "Du",
     to: "Au",
     window: "Du {start} au {end}",
-    windowDays: "{window} · {count} jours de données",
+    windowDays: "{window} · {days} de données",
     costsFrom: "les coûts commencent le {date}",
     fromTo: "du {start} au {end}",
     noCosts: "Cette période n'a pas de coût. Avant le {date}, le Linky ne donne qu'une valeur par jour. Le prix dépend de l'heure, donc ces jours ne peuvent pas être chiffrés.",
@@ -599,7 +598,6 @@ const STRINGS = {
     amount: "Montant",
     subscription: "Abonnement",
     subscriptionYear: "{amount}/an",
-    days: "{count} jours",
     consumption: "Consommation",
     same: "Identique à ce que vous avez payé",
     ranking: "Classement",
@@ -633,7 +631,7 @@ const STRINGS = {
     nightlyLowKey: "Minimum de chaque nuit",
     oneDayKey: "Un jour",
     trend: "Tendance",
-    profileInfo: "La consommation moyenne de chaque heure, sur les {days} jours de la période.",
+    profileInfo: "La consommation moyenne de chaque heure, sur les jours de la période ({days}).",
     offPeakLead: "en heures creuses",
     aDay: "par jour",
     peakAt: "pointe à {hour}",
@@ -844,6 +842,15 @@ const STYLE = `
 .contract-chip .kva { opacity: 0.75; }
 .contract-chip svg { width: 20px; height: 20px; fill: currentColor; transition: transform 0.15s; }
 .contract-chip[aria-expanded="true"] svg { transform: rotate(180deg); }
+/* On a phone, the contract and the source go on a second row: one row cut the
+   title and the contract's name. */
+@media (max-width: 600px) {
+  .toolbar:has(.contract-chips > *) { flex-wrap: wrap; height: auto; min-height: var(--header-height, 56px); padding-bottom: 8px; row-gap: 0; }
+  .toolbar:has(.contract-chips > *) h1 { flex: 1 1 calc(100% - 64px); line-height: var(--header-height, 56px); }
+  .toolbar .contract-chips { max-width: 60%; flex: 0 1 auto; margin-left: 8px; }
+  .toolbar:has(.contract-chips > *) .sources { display: flex; flex: 1 1 0; min-width: 0; }
+  .toolbar:has(.contract-chips > *) select { flex: 1 1 auto; min-width: 0; max-width: none; }
+}
 .facts { margin: -4px 0 8px; }
 main {
   max-width: 1040px;
@@ -1392,6 +1399,12 @@ function dayString(time) {
   return new Date(time).toISOString().slice(0, 10);
 }
 
+// Today in France, whatever the browser's time zone: the days of the data are
+// French days.
+function frenchToday() {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Paris" }).format(new Date());
+}
+
 function addDays(day, count) {
   return dayString(dayTime(day) + count * DAY_MS);
 }
@@ -1597,7 +1610,8 @@ class ElectricityContractsPanel extends HTMLElement {
   _money(value, digits = 2, signDisplay = "auto") {
     return new Intl.NumberFormat(this._locale, {
       style: "currency",
-      currency: (this._hass.config && this._hass.config.currency) || "EUR",
+      // Every price is in euros, whatever the server's currency.
+      currency: "EUR",
       minimumFractionDigits: digits,
       maximumFractionDigits: digits,
       signDisplay,
@@ -1667,6 +1681,8 @@ class ElectricityContractsPanel extends HTMLElement {
     if (!this._entries.some((entry) => entry.entry_id === this._entryId)) {
       this._entryId = this._entries.length ? this._entries[0].entry_id : null;
       this._resetPeriod();
+      this._insights = null;
+      this._heating = null;
     }
     if (!this._entries.length && !this._error) {
       // The page stays while its source is set up again, after a restart or a
@@ -1696,7 +1712,7 @@ class ElectricityContractsPanel extends HTMLElement {
   _window() {
     const entry = this._entry;
     // A source without a meter may have no days at all: its window ends today.
-    const last = entry.last_day || dayString(Date.now());
+    const last = entry.last_day || frenchToday();
     const [year, month, day] = last.split("-").map(Number);
     if (this._year === null) {
       this._year = year;
@@ -1842,7 +1858,7 @@ class ElectricityContractsPanel extends HTMLElement {
     this._menu = document.createElement("ha-menu-button");
     this._menu.hass = this._hass;
     this._menu.narrow = this._narrow;
-    this._sources = h("span");
+    this._sources = h("span", { class: "sources" });
     this._chips = h("span", { class: "contract-chips" });
     root.append(h("div", { class: "toolbar" }, this._menu, h("h1", {}, this._t("title")), this._chips, this._sources));
     this._tabs = h("div", { class: "tabs", role: "tablist", "aria-label": this._t("title") });
@@ -1905,6 +1921,10 @@ class ElectricityContractsPanel extends HTMLElement {
           this._entryId = event.target.value;
           this._resetPeriod();
           this._data = null;
+          // The header shows the Tempo days left of the insights: not those of
+          // the former source while the new ones load.
+          this._insights = null;
+          this._heating = null;
           this._refreshOutlook();
           this._load();
         },
@@ -2009,7 +2029,7 @@ class ElectricityContractsPanel extends HTMLElement {
     const data = this._data;
     if (data && (data.start !== data.end || data.daily)) {
       const range = this._energyRange();
-      const parts = [this._t("windowDays", { window: this._windowText(range), count: this._days(range) })];
+      const parts = [this._t("windowDays", { window: this._windowText(range), days: this._dayCount(this._days(range)) })];
       if (data.daily && this._costed()) parts.push(this._t("costsFrom", { date: this._dayLabel(data.start.slice(0, 10)) }));
       children.push(h("div", { class: "window" }, parts.join(" · ")));
     }
@@ -2557,7 +2577,7 @@ class ElectricityContractsPanel extends HTMLElement {
   }
 
   _contractsToday() {
-    const today = dayString(Date.now());
+    const today = frenchToday();
     const entry = this._entry;
     return entry ? entry.contracts.filter((contract) => contract.active_from && contract.active_from <= today && (!contract.active_to || contract.active_to >= today)) : [];
   }
@@ -2588,7 +2608,7 @@ class ElectricityContractsPanel extends HTMLElement {
 
   // The prices of each contract whose chip is open: every price it has had.
   _renderContractPrices() {
-    const today = dayString(Date.now());
+    const today = frenchToday();
     const inForce = this._data ? this._contractsInForce() : [];
     return this._contractsToday()
       .filter((contract) => this._contractOpen[contract.id])
@@ -3186,18 +3206,25 @@ class ElectricityContractsPanel extends HTMLElement {
       this._outlookLoaded = true;
       return;
     }
+    let outlook = null;
+    let outlookError = null;
     try {
-      this._outlook = await this._hass.callWS({ type: `${DOMAIN}/outlook`, entry_id: entry.entry_id });
-      this._outlookError = null;
+      outlook = await this._hass.callWS({ type: `${DOMAIN}/outlook`, entry_id: entry.entry_id });
     } catch (error) {
       // The rest of the page stands without it.
-      this._outlook = null;
-      this._outlookError = error.message || String(error);
+      outlookError = error.message || String(error);
     }
+    // Another source was chosen meanwhile, or the page left: its own load
+    // follows, and a timer would keep asking off the page.
+    if (!this.isConnected || !this._entry || this._entry.entry_id !== entry.entry_id) return;
+    this._outlook = outlook;
+    this._outlookError = outlookError;
     this._outlookLoaded = true;
     // Again when the price changes, and at least every half hour.
     const first = this._outlook && this._outlook.prices[0];
     const wait = first ? Date.parse(first.end) - Date.now() + 5000 : Infinity;
+    // Two loads can overlap: only the last one keeps a timer.
+    clearTimeout(this._outlookTimer);
     this._outlookTimer = setTimeout(() => this._loadOutlook().then(() => this._renderHead()), Math.max(60000, Math.min(wait, 30 * 60000)));
   }
 
@@ -3257,16 +3284,18 @@ class ElectricityContractsPanel extends HTMLElement {
         );
       }),
     );
-    // A time under each change of price, unless too close to the one before.
-    let shown = -1;
+    // A time under each change of price, unless too close to the one before:
+    // "Maintenant" takes twice the room of a time.
+    let free = 0;
     const ticks = h(
       "div",
       { class: "ribbon-ticks", "aria-hidden": "true" },
       segments.map((segment, index) => {
         const left = (Date.parse(segment.start) - start) / span;
-        if (index > 0 && (left - shown < 0.12 || left > 0.9)) return null;
-        shown = left;
-        return h("span", { style: { left: `${left * 100}%` } }, index === 0 ? this._t("nowLabel") : this._time(segment.start));
+        if (index > 0 && (left < free || left > 0.9)) return null;
+        const label = index === 0 ? this._t("nowLabel") : this._time(segment.start);
+        free = left + Math.max(0.12, 0.025 * label.length);
+        return h("span", { style: { left: `${left * 100}%` } }, label);
       }),
     );
     const tempo = this._insights && this._insights.tempo;
@@ -3501,7 +3530,7 @@ class ElectricityContractsPanel extends HTMLElement {
           this._offPeakRanges().length ? [h("span", { class: "swatch", style: { background: "var(--ec-wash)", "box-shadow": "inset 0 0 0 1px var(--ec-axis)" } }), capitalize(this._t("offPeakBand"), this._locale)] : null,
         ),
       ],
-      { info: [this._t("profileInfo", { days: this._number(this._insights.days.length) })], uses: this._uses("consumption", "contract") },
+      { info: [this._t("profileInfo", { days: this._dayCount(this._insights.days.length) })], uses: this._uses("consumption", "contract") },
     );
   }
 
@@ -3673,7 +3702,7 @@ class ElectricityContractsPanel extends HTMLElement {
             h(
               "div",
               { class: "color-row" },
-              h("span", { class: "who" }, names[row.color], h("span", { class: "sub" }, ` ${this._count(row.days, "oneDay", "dayCount")}`)),
+              h("span", { class: "who" }, names[row.color], h("span", { class: "sub" }, ` ${this._dayCount(row.days)}`)),
               h(
                 "div",
                 {
@@ -3694,6 +3723,11 @@ class ElectricityContractsPanel extends HTMLElement {
 
   _count(count, one, other) {
     return this._t(new Intl.PluralRules(this._locale).select(count) === "one" ? one : other, { count: this._number(count) });
+  }
+
+  // "1 day", "2 days": with its noun, so a text never says "1 days".
+  _dayCount(count) {
+    return this._count(count, "oneDay", "dayCount");
   }
 
   // Baseload -----------------------------------------------------------------------
@@ -4471,7 +4505,7 @@ class ElectricityContractsPanel extends HTMLElement {
               "tr",
               {},
               h("td", {}, this._t("subscription")),
-              h("td", {}, this._t("days", { count: days })),
+              h("td", {}, this._dayCount(days)),
               h("td", {}, this._t("subscriptionYear", { amount: this._money(period.fixed_per_year) })),
               h("td", {}, this._money(period.subscription)),
             ),
@@ -4677,7 +4711,7 @@ class ElectricityContractsPanel extends HTMLElement {
   // Why the label covers less than a year: the data starts later, or the Linky's
   // days before have no outdoor temperature to estimate the heating.
   _dpePartial(dpe, long) {
-    const values = { start: this._dayLabel(dpe.start, long), days: dpe.days };
+    const values = { start: this._dayLabel(dpe.start, long), days: this._dayCount(dpe.days) };
     if (!dpe.unestimated) return h("p", { class: "note" }, this._t("dpePartial", values));
     if (dpe.unestimated.open_meteo) return h("p", { class: "note" }, this._t("dpeNoWeather", values));
     return h(
@@ -4997,7 +5031,7 @@ class ElectricityContractsPanel extends HTMLElement {
     const notes = [];
     if (heating.before) {
       notes.push(this._t("heatingBeforeInfo", span(heating.before)));
-      if (heating.before.missing) notes.push(this._t("heatingMissing", { count: heating.before.missing }));
+      if (heating.before.missing) notes.push(this._t("heatingMissing", { days: this._dayCount(heating.before.missing) }));
     }
     if (heating.unestimated) {
       notes.push(this._t("heatingNoWeather", span(heating.unestimated)));
@@ -5194,7 +5228,7 @@ class ElectricityContractsPanel extends HTMLElement {
         ),
       ],
       {
-        info: [this._t("heatingProfileInfo", { days: this._number(hourly) }), this._waterNote(heating)],
+        info: [this._t("heatingProfileInfo", { days: this._dayCount(hourly) }), this._waterNote(heating)],
         uses: this._uses("heating", "water", heating.gas ? null : "contract"),
         hint: this._heatingHints(heating, "water"),
       },

@@ -71,11 +71,15 @@ async def test_tempo_price_and_tranche(
 
 @pytest.mark.usefixtures("statistic", "sources")
 async def test_base_price(hass: HomeAssistant) -> None:
+    # The prices are in euros, whatever the server's currency.
+    await hass.config.async_update(currency="USD")
     base = contract_subentry(
         "Base", uid="base0001", kind=ContractKind.BASE, active_from="2026-01-01"
     )
     entry = await setup_entry(hass, make_entry([base]))
-    assert float(sensor(hass, entry, "current_price").state) == 0.2001
+    price = sensor(hass, entry, "current_price")
+    assert float(price.state) == 0.2001
+    assert price.attributes["unit_of_measurement"] == "EUR/kWh"
     assert sensor(hass, entry, "current_tranche").state == "base"
 
 

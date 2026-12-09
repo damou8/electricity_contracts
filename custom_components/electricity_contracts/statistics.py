@@ -47,7 +47,7 @@ from homeassistant.helpers.recorder import get_instance
 from homeassistant.helpers.storage import Store
 from homeassistant.util.unit_conversion import EnergyConverter
 
-from .const import DOMAIN, FRANCE_TIME_ZONE
+from .const import CURRENCY, DOMAIN, FRANCE_TIME_ZONE
 from .costing import (
     ActualCosted,
     ContractInput,
@@ -292,7 +292,7 @@ class StatisticsWriter:
         language = hass.config.language.split("-")[0]
         self._names = _NAMES.get(language, _NAMES["en"])
         self._tranche_names = _TRANCHE_NAMES.get(language, _TRANCHE_NAMES["en"])
-        self._currency = hass.config.currency
+        self._currency = CURRENCY
 
     async def async_load(self) -> None:
         """Load what was written before."""

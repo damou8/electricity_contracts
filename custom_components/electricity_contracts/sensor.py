@@ -17,7 +17,7 @@ from homeassistant.helpers.event import async_track_utc_time_change
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from homeassistant.util import dt as dt_util
 
-from .const import DOMAIN, FRANCE_TIME_ZONE
+from .const import CURRENCY, DOMAIN, FRANCE_TIME_ZONE
 from .coordinator import (
     ElectricityContractsConfigEntry,
     ElectricityContractsCoordinator,
@@ -100,10 +100,10 @@ class CurrentPriceSensor(ContractNowSensor):
     _attr_suggested_display_precision = 4
 
     def __init__(self, entry: ElectricityContractsConfigEntry) -> None:
-        """Price in the server's currency, like the Energy dashboard expects."""
+        """Price in euros: the Energy dashboard takes EUR/kWh on a server in euros."""
         super().__init__(entry, "current_price")
         self._attr_native_unit_of_measurement = (
-            f"{entry.runtime_data.hass.config.currency}/{UnitOfEnergy.KILO_WATT_HOUR}"
+            f"{CURRENCY}/{UnitOfEnergy.KILO_WATT_HOUR}"
         )
 
     @property
