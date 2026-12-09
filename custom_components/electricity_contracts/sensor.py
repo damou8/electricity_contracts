@@ -22,7 +22,7 @@ from .coordinator import (
     ElectricityContractsConfigEntry,
     ElectricityContractsCoordinator,
 )
-from .data import contracts, in_force, price_periods
+from .data import contracts, in_force, period_on, price_periods
 from .outlook import tranche_at
 
 # The coordinator does the updates.
@@ -89,7 +89,7 @@ class ContractNowSensor(
         if tranche is None:
             return None, None
         periods = price_periods(self.hass, contract, sources.official_prices)
-        period = next((item for item in periods if item.covers(local.date())), None)
+        period = period_on(periods, local.date())
         return tranche, period.prices.get(tranche) if period else None
 
 

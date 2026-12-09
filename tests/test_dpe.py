@@ -14,7 +14,6 @@ from pytest_homeassistant_custom_component.components.recorder.common import (
 )
 from pytest_homeassistant_custom_component.typing import WebSocketGenerator
 
-from custom_components.electricity_contracts.comparison import day_start
 from custom_components.electricity_contracts.const import (
     CONF_HEATING_STATISTICS,
     CONF_TEMPERATURE,
@@ -35,6 +34,7 @@ from custom_components.electricity_contracts.heating import (
     async_heating_between,
     counted_days,
 )
+from custom_components.electricity_contracts.readers import day_start
 
 from .conftest import (
     FIRST_HOUR,

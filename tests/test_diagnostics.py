@@ -127,7 +127,7 @@ async def test_diagnostics_of_an_entry_not_loaded(
     entry = make_entry([TEMPO_CONTRACT])
     entry.add_to_hass(hass)
     with patch(
-        "custom_components.electricity_contracts.comparison._commit_future",
+        "custom_components.electricity_contracts.readers._commit_future",
         return_value=busy_recorder(hass),
     ):
         await hass.config_entries.async_setup(entry.entry_id)

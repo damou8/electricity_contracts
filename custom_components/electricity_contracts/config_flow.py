@@ -18,8 +18,6 @@ from elec_tariffs import (
 from homeassistant.components.recorder.models import StatisticMeanType
 from homeassistant.components.recorder.statistics import (
     async_list_statistic_ids,
-    get_last_statistics,
-    get_metadata,
 )
 from homeassistant.components.sensor import DOMAIN as SENSOR_DOMAIN
 from homeassistant.components.sensor import SensorDeviceClass
@@ -111,9 +109,11 @@ from .data import (
     contracts,
     format_time_range,
     gas_contracts,
+    in_language,
     parse_time_range,
     periods_overlap,
 )
+from .readers import last_rows, statistic_metadata
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -385,12 +385,9 @@ async def async_validate_statistic(
     InvalidStatisticError otherwise.
     """
     recorder = get_instance(hass)
-    metadata = await recorder.async_add_executor_job(
-        lambda: get_metadata(hass, statistic_ids={statistic_id})
-    )
-    if statistic_id not in metadata:
+    meta = await recorder.async_add_executor_job(statistic_metadata, hass, statistic_id)
+    if meta is None:
         raise InvalidStatisticError(reason="statistic_not_found")
-    _, meta = metadata[statistic_id]
     # Costing what the integration writes would count its own results.
     if meta["source"] == DOMAIN:
         raise InvalidStatisticError(reason="statistic_ours")
@@ -398,12 +395,9 @@ async def async_validate_statistic(
         raise InvalidStatisticError(reason="statistic_not_energy")
     if not meta["has_sum"]:
         raise InvalidStatisticError(reason="statistic_no_sum")
-    last = await recorder.async_add_executor_job(
-        lambda: get_last_statistics(
-            hass, 2, statistic_id, convert_units=False, types={"sum"}
-        )
+    rows = await recorder.async_add_executor_job(
+        last_rows, hass, statistic_id, 2, {"sum"}
     )
-    rows = last.get(statistic_id)
     if not rows:
         raise InvalidStatisticError(reason="statistic_no_data")
     if not daily and last_rows_daily([row["start"] for row in rows]):
@@ -417,12 +411,11 @@ async def async_validate_temperature(hass: HomeAssistant, statistic_id: str) -> 
 
     Raise InvalidStatisticError otherwise.
     """
-    metadata = await get_instance(hass).async_add_executor_job(
-        lambda: get_metadata(hass, statistic_ids={statistic_id})
+    meta = await get_instance(hass).async_add_executor_job(
+        statistic_metadata, hass, statistic_id
     )
-    if statistic_id not in metadata:
+    if meta is None:
         raise InvalidStatisticError(reason="statistic_not_found")
-    _, meta = metadata[statistic_id]
     if meta["unit_of_measurement"] not in TemperatureConverter.VALID_UNITS:
         raise InvalidStatisticError(reason="statistic_not_temperature")
     if meta["mean_type"] != StatisticMeanType.ARITHMETIC:
@@ -439,12 +432,11 @@ async def async_validate_price_entity(hass: HomeAssistant, entity_id: str) -> No
 
     Raise InvalidStatisticError otherwise.
     """
-    metadata = await get_instance(hass).async_add_executor_job(
-        lambda: get_metadata(hass, statistic_ids={entity_id})
+    meta = await get_instance(hass).async_add_executor_job(
+        statistic_metadata, hass, entity_id
     )
-    if entity_id not in metadata:
+    if meta is None:
         raise InvalidStatisticError(reason="price_entity_not_found")
-    _, meta = metadata[entity_id]
     # The costs are in euros: a price in cents would make them 100 times too high.
     if meta["unit_of_measurement"] not in _PRICE_UNITS:
         raise InvalidStatisticError(reason="price_entity_not_per_kwh")
@@ -554,8 +546,7 @@ class ElectricityContractsConfigFlow(ConfigFlow, domain=DOMAIN):
         return await async_validate_statistic(self.hass, statistic_id)
 
     def _no_meter_title(self) -> str:
-        language = self.hass.config.language.split("-")[0]
-        return NO_METER_TITLES.get(language, NO_METER_TITLES["en"])
+        return in_language(self.hass, NO_METER_TITLES)
 
     async def _async_title_is_ours(self, entry: ConfigEntry) -> bool:
         """Tell whether an entry's title is the one the integration gave it.
@@ -569,10 +560,10 @@ class ElectricityContractsConfigFlow(ConfigFlow, domain=DOMAIN):
             return title in NO_METER_TITLES.values()
         if statistic_id.split(":", 1)[-1] in title:
             return True
-        metadata = await get_instance(self.hass).async_add_executor_job(
-            lambda: get_metadata(self.hass, statistic_ids={statistic_id})
+        meta = await get_instance(self.hass).async_add_executor_job(
+            statistic_metadata, self.hass, statistic_id
         )
-        name = metadata[statistic_id][1]["name"] if statistic_id in metadata else None
+        name = meta["name"] if meta is not None else None
         return title == (name or statistic_id)
 
     async def async_step_reconfigure(
@@ -1167,6 +1158,15 @@ class _PricedSubentryFlow(ConfigSubentryFlow):
             return await self.async_step_price_entity()
         return self._async_save()
 
+    def _read_name_and_period(
+        self, user_input: dict[str, Any], errors: dict[str, str]
+    ) -> dict[str, str | None]:
+        """Keep the name and return the days in force; add what is wrong to `errors`."""
+        self._title = user_input[CONF_NAME].strip()
+        if error := self._name_error():
+            errors[CONF_NAME] = error
+        return self._active_period(user_input[SECTION_ACTIVE], errors)
+
     def _name_error(self) -> str | None:
         """Return why the name can't be used: the compare action selects by name."""
         if not self._title:
@@ -1367,10 +1367,7 @@ class ContractSubentryFlow(_PricedSubentryFlow):
         kind = self._kind
         errors: dict[str, str] = {}
         if user_input is not None:
-            self._title = user_input[CONF_NAME].strip()
-            if error := self._name_error():
-                errors[CONF_NAME] = error
-            period = self._active_period(user_input[SECTION_ACTIVE], errors)
+            period = self._read_name_and_period(user_input, errors)
             if not errors:
                 self._data.update(period)
                 if kind is ContractKind.HPHC:
@@ -1460,15 +1457,13 @@ class ContractSubentryFlow(_PricedSubentryFlow):
 
     def _default_name(self) -> str:
         """Name a new contract after its kind and power, unlike the others."""
-        language = self.hass.config.language.split("-")[0]
-        names = _KIND_NAMES.get(language, _KIND_NAMES["en"])
-        kind = names[self._kind]
+        kind = in_language(self.hass, _KIND_NAMES)[self._kind]
         if CONF_KVA in self._data:
             return self._unique_name(f"{kind} {self._data[CONF_KVA]} kVA")
         how = (
             _SENSOR_PRICE if self._data[CONF_PRICING] == PRICING_ENTITY else _MY_PRICES
         )
-        return self._unique_name(f"{kind} · {how.get(language, how['en'])}")
+        return self._unique_name(f"{kind} · {in_language(self.hass, how)}")
 
     def _price_fields(self) -> dict[vol.Marker, Any]:
         return {
@@ -1567,10 +1562,7 @@ class GasContractSubentryFlow(_PricedSubentryFlow):
         """Name the contract and set when it was in force."""
         errors: dict[str, str] = {}
         if user_input is not None:
-            self._title = user_input[CONF_NAME].strip()
-            if error := self._name_error():
-                errors[CONF_NAME] = error
-            period = self._active_period(user_input[SECTION_ACTIVE], errors)
+            period = self._read_name_and_period(user_input, errors)
             if not errors:
                 self._data.update(period)
                 return await self._async_after_details()
@@ -1602,15 +1594,14 @@ class GasContractSubentryFlow(_PricedSubentryFlow):
         return super()._overlaps_another_contract(active_from or date.min, active_to)
 
     def _default_name(self) -> str:
-        language = self.hass.config.language.split("-")[0]
-        gas = _GAS.get(language, _GAS["en"])
+        gas = in_language(self.hass, _GAS)
         pricing = self._data[CONF_PRICING]
         if pricing == PRICING_OFFICIAL:
-            names = _PROFILE_NAMES.get(language, _PROFILE_NAMES["en"])
+            names = in_language(self.hass, _PROFILE_NAMES)
             how = names[GasProfile(self._data[CONF_PROFILE])]
         else:
             texts = _SENSOR_PRICE if pricing == PRICING_ENTITY else _MY_PRICES
-            how = texts.get(language, texts["en"])
+            how = in_language(self.hass, texts)
         return self._unique_name(f"{gas} · {how}")
 
     def _price_fields(self) -> dict[vol.Marker, Any]:

@@ -16,30 +16,33 @@ from elec_tariffs import (
 )
 from homeassistant.components.recorder.statistics import (
     StatisticsRow,
-    statistics_during_period,
 )
-from homeassistant.const import UnitOfTemperature
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.recorder import get_instance
 from homeassistant.util import dt as dt_util
 
-from .comparison import (
-    data_end,
-    day_start,
-    hourly_changes,
-    linky_days,
-    narrow_window,
-)
+from .comparison import data_end, narrow_window
 from .const import FRANCE_TIME_ZONE
 from .coordinator import ElectricityContractsConfigEntry
+from .costing import rounded
 from .data import (
     Contract,
     contracts,
     in_force,
+    period_on,
     price_periods,
     source_statistic,
 )
-from .outlook import RED_DAYS, WHITE_DAYS, placed_days
+from .outlook import RED_DAYS, WHITE_DAYS, colors_left
+from .readers import (
+    HOUR,
+    day_end,
+    day_start,
+    hourly_changes,
+    linky_days,
+    local_time,
+    temperature_means,
+)
 from .weather import outdoor_ids, outdoor_rows, outdoor_statistic
 
 _ESTIMATE_WEEKS = 8
@@ -47,7 +50,6 @@ _ESTIMATE_WEEKS = 8
 _BASELOAD_HOURS = (3, 4)
 _QUIET_NIGHTS = 0.1
 _YEAR = timedelta(days=365)
-_HOUR = timedelta(hours=1)
 _YEAR_HOURS = 8760
 # Heating degree days count the degrees below a base, from each day's mean. The
 # base is where the heating starts: fitted on the days, from 10 to 20 °C, and
@@ -60,8 +62,14 @@ _SINGULAR = 1e-9
 _FLOOR = 1e-12
 
 
-def _local(timestamp: float) -> datetime:
-    return dt_util.utc_from_timestamp(timestamp).astimezone(FRANCE_TIME_ZONE)
+def new_profile() -> list[list[float]]:
+    """Return the kWh and count of each hour of the day, French time, from none."""
+    return [[0.0, 0] for _ in range(24)]
+
+
+def profile_means(profile: list[list[float]]) -> list[float | None]:
+    """Return the mean kWh of each hour of the day; None for an hour without one."""
+    return [round(total / count, 4) if count else None for total, count in profile]
 
 
 async def async_insights(
@@ -133,14 +141,8 @@ async def async_insights(
         temperatures = (
             outdoor_rows(
                 entry,
-                statistics_during_period(
-                    hass,
-                    window_start,
-                    window_end,
-                    set(outdoor_ids(entry)),
-                    "hour",
-                    {"temperature": UnitOfTemperature.CELSIUS},
-                    {"mean"},
+                temperature_means(
+                    hass, window_start, window_end, set(outdoor_ids(entry)), "hour"
                 ),
             )
             if temperature_id and (end > start or linky)
@@ -153,10 +155,10 @@ async def async_insights(
     ).async_add_executor_job(read)
 
     days: dict[date, dict[str, float]] = {}
-    profile = [[0.0, 0] for _ in range(24)]
+    profile = new_profile()
     nights: dict[date, float] = {}
     for timestamp, energy in hours.get(ids.energy, []):
-        local = _local(timestamp)
+        local = local_time(timestamp)
         day = days.setdefault(local.date(), {"energy": 0.0, "cost": 0.0, "hours": 0})
         day["energy"] += energy
         day["hours"] += 1
@@ -166,7 +168,7 @@ async def async_insights(
         profile[local.hour][1] += 1
     for statistic_id in costs:
         for timestamp, cost in hours.get(statistic_id, []):
-            if (costed := days.get(_local(timestamp).date())) is not None:
+            if (costed := days.get(local_time(timestamp).date())) is not None:
                 costed["cost"] += cost
     temperature = daily_means(temperatures)
 
@@ -195,9 +197,7 @@ async def async_insights(
             }
             for day, energy in sorted(linky.items())
         ],
-        "profile": [
-            round(total / count, 4) if count else None for total, count in profile
-        ],
+        "profile": profile_means(profile),
         "tempo": (
             _tempo(entry, tempo, calendar, recent, today) if tempo is not None else None
         ),
@@ -231,9 +231,7 @@ def _peak(local: datetime) -> bool:
 
 def _whole(day: date, values: dict[str, float]) -> bool:
     """Tell whether every hour of a French day has a value, 23 to 25 of them."""
-    return values["hours"] * _HOUR >= day_start(day + timedelta(days=1)) - day_start(
-        day
-    )
+    return values["hours"] * HOUR >= day_end(day) - day_start(day)
 
 
 def daily_means(rows: list[StatisticsRow]) -> dict[date, float]:
@@ -241,7 +239,7 @@ def daily_means(rows: list[StatisticsRow]) -> dict[date, float]:
     by_day: dict[date, list[float]] = {}
     for row in rows:
         if (mean := row.get("mean")) is not None:
-            by_day.setdefault(_local(row["start"]).date(), []).append(mean)
+            by_day.setdefault(local_time(row["start"]).date(), []).append(mean)
     return {day: sum(values) / len(values) for day, values in by_day.items()}
 
 
@@ -339,12 +337,12 @@ def weather_fit(
             if pairs
             else None
         ),
-        "slope": round(slope, 3) if slope is not None else None,
-        "intercept": round(intercept, 2) if intercept is not None else None,
+        "slope": rounded(slope, 3),
+        "intercept": rounded(intercept, 2),
         "linear": round(curve["linear"], 4) if curve else None,
         "square": round(curve["square"], 6) if curve else None,
         "reach": round(curve["reach"], 2) if curve else None,
-        "heating_share": round(share, 4) if share is not None else None,
+        "heating_share": rounded(share, 4),
     }
 
 
@@ -491,7 +489,7 @@ def _tempo(
     # What the same day of the week consumed lately, in and out of peak hours.
     same_days: dict[date, list[float]] = {}
     for timestamp, energy in recent:
-        local = _local(timestamp)
+        local = local_time(timestamp)
         if local.weekday() == tomorrow.weekday():
             split = same_days.setdefault(local.date(), [0.0, 0.0])
             split[0 if _peak(local) else 1] += energy
@@ -504,7 +502,7 @@ def _tempo(
             contract,
             entry.runtime_data.data.sources.official_prices,
         )
-        period = next((item for item in periods if item.covers(tomorrow)), None)
+        period = period_on(periods, tomorrow)
         # What the day would cost in each color, until its color is published.
         costs = (
             {
@@ -525,7 +523,7 @@ def _tempo(
         }
 
     first, last = season_bounds(season_of(today))
-    placed = placed_days(calendar, today)
+    red_left, white_left = colors_left(calendar, today)
     return {
         "tomorrow": color.value if color is not None else None,
         "tomorrow_estimate": estimate,
@@ -533,8 +531,8 @@ def _tempo(
             "start": first.isoformat(),
             "end": last.isoformat(),
             "red_total": RED_DAYS,
-            "red_left": max(0, RED_DAYS - placed.count(TempoColor.RED)),
+            "red_left": red_left,
             "white_total": WHITE_DAYS,
-            "white_left": max(0, WHITE_DAYS - placed.count(TempoColor.WHITE)),
+            "white_left": white_left,
         },
     }

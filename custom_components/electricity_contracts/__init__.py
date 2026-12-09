@@ -2,7 +2,6 @@
 
 import logging
 import secrets
-from datetime import timedelta
 from types import MappingProxyType
 from typing import Any
 
@@ -30,7 +29,7 @@ from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.service import async_register_admin_service
 from homeassistant.helpers.typing import ConfigType
 
-from .comparison import DAY, async_compare, comparison_response, day_start
+from .comparison import DAY, async_compare, comparison_response
 from .const import (
     CONF_CONTRACT,
     CONF_END,
@@ -59,9 +58,10 @@ from .coordinator import (
     async_delete_issues,
     cache_store,
 )
-from .data import contracts
+from .data import contracts, in_language
 from .dpe import settings_store
 from .panel import async_register_panel, async_remove_panel, async_setup_frontend
+from .readers import day_end, day_start
 from .statistics import async_remove_statistics
 from .weather import async_remove_weather
 from .websocket import async_register_commands
@@ -136,7 +136,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
             status=coordinator.data.costing,
             contracts=selected,
             start=day_start(start),
-            end=day_start(end + timedelta(days=1)),
+            end=day_end(end),
         )
         return comparison_response(comparison)
 
@@ -331,7 +331,6 @@ def _async_move_prices_into_contracts(
         used = {subentry.data.get(CONF_UID) for subentry in entry.subentries.values()}
         while (uid := secrets.token_hex(4)) in used:
             continue  # pragma: no cover - a collision among 4 billion values
-        language = hass.config.language.split("-")[0]
         hass.config_entries.async_add_subentry(
             entry,
             ConfigSubentry(
@@ -343,7 +342,7 @@ def _async_move_prices_into_contracts(
                     }
                 ),
                 subentry_type=SUBENTRY_GAS_CONTRACT,
-                title=_MY_GAS_PRICES.get(language, _MY_GAS_PRICES["en"]),
+                title=in_language(hass, _MY_GAS_PRICES),
                 unique_id=uid,
             ),
         )

@@ -22,20 +22,11 @@ from elec_tariffs import (
     tempo_day,
 )
 from elec_tariffs import tranche_at as library_tranche_at
-from homeassistant.components.recorder.statistics import statistics_during_period
-from homeassistant.const import UnitOfEnergy
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.recorder import get_instance
 from homeassistant.util import dt as dt_util
 
-from .comparison import (
-    ActualTotals,
-    covers,
-    data_end,
-    day_start,
-    hourly_changes,
-    read_changes,
-)
+from .comparison import ActualTotals, covers, data_end
 from .const import FRANCE_TIME_ZONE
 from .coordinator import ElectricityContractsConfigEntry
 from .costing import daily_totals, hourly_rows
@@ -43,8 +34,17 @@ from .data import (
     Contract,
     contracts,
     in_force,
+    period_on,
     price_periods,
     source_statistic,
+)
+from .readers import (
+    HOUR,
+    day_end,
+    day_start,
+    energy_changes,
+    hourly_changes,
+    read_changes,
 )
 
 # RTE places at most this many days of each color in a season.
@@ -56,7 +56,6 @@ _RED_MONTHS = (11, 12, 1, 2, 3)
 _SATURDAY = 5
 _SUNDAY = 6
 
-_HOUR = timedelta(hours=1)
 _DAY = timedelta(days=1)
 # The typical day the daily totals are spread with.
 _SHAPE_WEEKS = timedelta(weeks=8)
@@ -81,10 +80,14 @@ def tranche_at(
         return None
 
 
-def placed_days(calendar: Mapping[date, TempoColor], day: date) -> list[TempoColor]:
-    """Return the colors already placed in the season of `day`."""
+def colors_left(calendar: Mapping[date, TempoColor], day: date) -> tuple[int, int]:
+    """Return the red and white days left in the season of `day`."""
     first, last = season_bounds(season_of(day))
-    return [color for placed, color in calendar.items() if first <= placed <= last]
+    placed = [color for when, color in calendar.items() if first <= when <= last]
+    return (
+        max(0, RED_DAYS - placed.count(TempoColor.RED)),
+        max(0, WHITE_DAYS - placed.count(TempoColor.WHITE)),
+    )
 
 
 async def async_outlook(
@@ -123,7 +126,7 @@ def _timeline(
     while moment < now + _TIMELINE:
         local = moment.astimezone(FRANCE_TIME_ZONE)
         tranche = tranche_at(local, rules, calendar)
-        period = next((item for item in periods if item.covers(local.date())), None)
+        period = period_on(periods, local.date())
         price = period.prices.get(tranche) if tranche and period else None
         if (
             segments
@@ -186,14 +189,14 @@ async def _async_season(
         return None
     first_day, last_day = season_bounds(season_of(today))
     season_start = day_start(first_day)
-    season_end = day_start(last_day + timedelta(days=1))
+    season_end = day_end(last_day)
     spent_start = max(season_start, status.first_hour)
     spent_end = max(min(available, season_end), spent_start)
     previous_first, previous_last = season_bounds(
         season_of(first_day - timedelta(days=1))
     )
     previous_start = day_start(previous_first)
-    previous_end = day_start(previous_last + timedelta(days=1))
+    previous_end = day_end(previous_last)
     actual = coordinator.costing.actual_statistics()
     contract_ids = coordinator.costing.contract_statistics(contract.uid, contract.kind)
     energy_id = contract_ids.energy
@@ -227,14 +230,12 @@ async def _async_season(
         # A day more on each side, to tell daily rows from hourly ones.
         history = [
             (row["start"], row.get("change") or 0.0)
-            for row in statistics_during_period(
+            for row in energy_changes(
                 hass,
                 spent_end - _YEAR_BEFORE - _DAY,
                 season_end - _YEAR_BEFORE + _DAY,
                 {source_id},
                 "hour",
-                {"energy": UnitOfEnergy.KILO_WATT_HOUR},
-                {"change"},
             ).get(source_id, [])
         ]
         recent = hourly_changes(hass, spent_end - _SHAPE_WEEKS, spent_end, [energy_id])[
@@ -269,11 +270,7 @@ async def _async_season(
         previous is not None
         and to_date is not None
         and covers(
-            ActualTotals(
-                energy=previous[actual.energy],
-                variable=previous[actual.variable],
-                fixed=previous[actual.fixed],
-            ),
+            ActualTotals.from_changes(previous, actual),
             previous[energy_id],
         )
     ):
@@ -286,7 +283,7 @@ async def _async_season(
         "end": last_day.isoformat(),
         # None until the season has an hour: not the last day of the one before.
         "until": (
-            (spent_end - _HOUR).astimezone(FRANCE_TIME_ZONE).date().isoformat()
+            (spent_end - HOUR).astimezone(FRANCE_TIME_ZONE).date().isoformat()
             if spent_end > season_start
             else None
         ),
@@ -324,7 +321,7 @@ def _project(  # noqa: PLR0913 - the contract, its data and the hours to project
 
     Return None when too few of those hours are known, or no price is known today.
     """
-    period = next((item for item in periods if item.covers(today)), None)
+    period = period_on(periods, today)
     if period is None:
         return None
     hours = _local_hours(start, end)
@@ -348,7 +345,7 @@ def _local_hours(start: datetime, end: datetime) -> list[datetime]:
     moment = start
     while moment < end:
         hours.append(moment.astimezone(FRANCE_TIME_ZONE))
-        moment += _HOUR
+        moment += HOUR
     return hours
 
 
@@ -374,7 +371,7 @@ def _history(
     starts = [(dt_util.utc_from_timestamp(start), energy) for start, energy in rows]
     hours = {_wall(hour.start): hour.kwh for hour in hourly_rows(starts)}
     for day, energy in daily_totals(starts).items():
-        day_hours = _local_hours(day_start(day), day_start(day + _DAY))
+        day_hours = _local_hours(day_start(day), day_end(day))
         for hour, value in zip(day_hours, shape.spread(day_hours, energy), strict=True):
             hours[_wall(hour)] = value
     return hours
@@ -475,9 +472,7 @@ def _place_colors(
         key=lambda day: by_day[day],
         reverse=True,
     )
-    placed = placed_days(calendar, today)
-    red_left = max(0, RED_DAYS - placed.count(TempoColor.RED))
-    white_left = max(0, WHITE_DAYS - placed.count(TempoColor.WHITE))
+    red_left, white_left = colors_left(calendar, today)
     colors: dict[date, TempoColor] = {}
     for day in unknown:
         if red_left and day.weekday() < _SATURDAY and day.month in _RED_MONTHS:
