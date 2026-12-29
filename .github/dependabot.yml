@@ -16,3 +16,4 @@ updates:
     ignore:
       # Pins one Home Assistant version; bumped by hand with hacs.json.
       - dependency-name: pytest-homeassistant-custom-component
+      - dependency-name: habluetooth
