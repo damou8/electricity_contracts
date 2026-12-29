@@ -1,5 +1,8 @@
 # Pins one Home Assistant version (2026.10.4), with its aiohttp.
 pytest-homeassistant-custom-component==0.13.375
+# Home Assistant 2026.10.4's own pin: the plugin accepts later ones, without the
+# function it patches in every test. Changes with the line above.
+habluetooth==7.1.2
 pytest-cov==7.1.0
 mypy==2.4.1
 ruff==0.17.6
