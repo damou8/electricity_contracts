@@ -155,7 +155,7 @@
           },
           "data_description": {
             "pricing": "Avec vos propres prix, vous les saisissez aux étapes suivantes. Avec un capteur, l'intégration lit son prix heure par heure.",
-            "kva": "Elle est écrite sur votre facture ; 6 kVA est la plus courante. Les tarifs réglementés en dépendent."
+            "kva": "Elle est écrite sur votre facture ; 6 kVA est la plus courante. Elle ne compte qu'avec les tarifs réglementés."
           }
         },
         "contract": {
@@ -166,7 +166,7 @@
           },
           "data_description": {
             "pricing": "Vos propres prix se gèrent ensuite dans le menu du contrat, période par période.",
-            "kva": "Elle est écrite sur votre facture. Les tarifs réglementés en dépendent."
+            "kva": "Elle est écrite sur votre facture. Elle ne compte qu'avec les tarifs réglementés."
           }
         },
         "details": {

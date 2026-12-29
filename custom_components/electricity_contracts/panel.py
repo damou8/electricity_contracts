@@ -6,6 +6,7 @@ from pathlib import Path
 from homeassistant.components import frontend
 from homeassistant.components.http.server import StaticPathConfig
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.util.hass_dict import HassKey
 
 from .const import DOMAIN
 from .data import in_language
@@ -17,6 +18,7 @@ _TITLES = {"en": "Contracts", "fr": "Contrats"}
 
 _FRONTEND = Path(__file__).parent / "frontend"
 _STATIC_URL = f"/{DOMAIN}_frontend"
+_MODULE_VERSION: HassKey[str] = HassKey(f"{DOMAIN}_module_version")
 
 
 def _module_version() -> str:
@@ -26,17 +28,15 @@ def _module_version() -> str:
 
 async def async_setup_frontend(hass: HomeAssistant) -> None:
     """Serve the page's module; static paths can't be removed, so do it once."""
+    hass.data[_MODULE_VERSION] = await hass.async_add_executor_job(_module_version)
     await hass.http.async_register_static_paths(
         [StaticPathConfig(_STATIC_URL, str(_FRONTEND), cache_headers=False)]
     )
 
 
-async def async_register_panel(hass: HomeAssistant) -> None:
+@callback
+def async_register_panel(hass: HomeAssistant) -> None:
     """Add the page to the sidebar, unless another source already did."""
-    if frontend.async_panel_exists(hass, PANEL_URL_PATH):
-        return
-    version = await hass.async_add_executor_job(_module_version)
-    # Another source may have added it meanwhile.
     if frontend.async_panel_exists(hass, PANEL_URL_PATH):
         return
     frontend.async_register_built_in_panel(
@@ -48,7 +48,7 @@ async def async_register_panel(hass: HomeAssistant) -> None:
         config={
             "_panel_custom": {
                 "name": PANEL_ELEMENT,
-                "module_url": f"{_STATIC_URL}/panel.js?v={version}",
+                "module_url": f"{_STATIC_URL}/panel.js?v={hass.data[_MODULE_VERSION]}",
                 "embed_iframe": False,
                 "trust_external": False,
             }

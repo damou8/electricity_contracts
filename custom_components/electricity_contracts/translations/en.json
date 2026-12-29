@@ -155,7 +155,7 @@
           },
           "data_description": {
             "pricing": "With your own prices, you enter them in the next steps. With a sensor, the integration reads its price hour by hour.",
-            "kva": "It is written on your bill; 6 kVA is the most common. Regulated prices depend on it."
+            "kva": "It is written on your bill; 6 kVA is the most common. It only counts with the regulated prices."
           }
         },
         "contract": {
@@ -166,7 +166,7 @@
           },
           "data_description": {
             "pricing": "Your own prices are then managed in the contract's menu, period by period.",
-            "kva": "It is written on your bill. Regulated prices depend on it."
+            "kva": "It is written on your bill. It only counts with the regulated prices."
           }
         },
         "details": {
