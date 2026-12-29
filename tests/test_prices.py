@@ -2,6 +2,7 @@
 
 from datetime import date, timedelta
 from typing import Any
+from unittest.mock import patch
 
 import pytest
 from elec_tariffs import ContractKind, GasProfile, PrvgError
@@ -52,7 +53,7 @@ from .test_heating import (
     hourly,
 )
 from .test_sensor import sensor
-from .test_statistics import PREFIX, last_sum, setup_entry
+from .test_statistics import PREFIX, last_sum, refresh, setup_entry
 from .test_websocket import result
 
 DYNAMIC = contract_subentry(
@@ -129,6 +130,39 @@ async def test_compared_from_the_first_price(hass: HomeAssistant) -> None:
     await hass.async_block_till_done()
     status = entry.runtime_data.data.costing
     assert status.contracts["dyn00001"].first_hour == second_day
+
+
+@pytest.mark.usefixtures("statistic", "sources")
+async def test_a_sensor_newer_than_every_hour(hass: HomeAssistant) -> None:
+    # The source stops a day before the sensor's first price.
+    await add_price(hass, [0.3] * 24, first=72)
+    entry = await setup_entry(hass, make_entry([DYNAMIC]))
+    coordinator = entry.runtime_data
+    assert coordinator.data.costing.contracts["dyn00001"].last_hour is None
+    writer = coordinator.costing
+    with patch.object(
+        writer, "_async_source_rows", side_effect=writer._async_source_rows
+    ) as read:
+        await refresh(hass, entry)
+    # The actual cost is written, at 0, and goes on from its last hour too.
+    read.assert_called_once_with(FIRST_HOUR + timedelta(hours=47))
+
+    # Consumption at the sensor's prices comes: costed from the first one.
+    await add_statistic(hass, first=48, hours=48)
+    await refresh(hass, entry)
+    status = coordinator.data.costing.contracts["dyn00001"]
+    assert status.first_hour == FIRST_HOUR + timedelta(hours=72)
+    assert await last_sum(hass, f"{DYN}_cost_base") == pytest.approx(3.6)
+
+
+@pytest.mark.usefixtures("statistic", "sources")
+async def test_a_sensor_given_older_prices(hass: HomeAssistant) -> None:
+    await add_price(hass, [0.3] * 24, first=72)
+    entry = await setup_entry(hass, make_entry([DYNAMIC]))
+    # Its prices of every hour are imported later: every hour is costed.
+    await add_price(hass, [0.1] * 72)
+    await refresh(hass, entry)
+    assert await last_sum(hass, f"{DYN}_cost_base") == pytest.approx(2.4)
 
 
 @pytest.mark.usefixtures("statistic", "sources")

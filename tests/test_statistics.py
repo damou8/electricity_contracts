@@ -46,10 +46,12 @@ from pytest_homeassistant_custom_component.components.recorder.common import (
 from sqlalchemy.exc import OperationalError
 
 from custom_components.electricity_contracts.const import (
+    CONF_ACTIVE_TO,
     CONF_PERIODS,
     CONF_STATISTIC_ID,
     DOMAIN,
     FRANCE_TIME_ZONE,
+    PRICING_MANUAL,
     SERVICE_RECOMPUTE,
 )
 from custom_components.electricity_contracts.coordinator import (
@@ -59,6 +61,7 @@ from custom_components.electricity_contracts.data import contracts
 from custom_components.electricity_contracts.statistics import (
     _TRANCHE_NAMES,
     CostingStatus,
+    SeriesStatus,
     StatisticsWriter,
 )
 
@@ -360,6 +363,179 @@ async def test_manual_price_change_rewrites_the_contract(hass: HomeAssistant) ->
     assert len(found[f"{OFFER}_cost_base"]) == 48
     assert found[f"{OFFER}_cost_base"][-1]["sum"] == pytest.approx(24 * 0.25)
     assert found[f"{OFFER}_cost_fixed"][-1]["sum"] == 0
+
+
+async def statistic_name(hass: HomeAssistant, statistic_id: str) -> str | None:
+    metadata = await get_instance(hass).async_add_executor_job(
+        lambda: get_metadata(hass, statistic_ids={statistic_id})
+    )
+    name: str | None = metadata[statistic_id][1]["name"]
+    return name
+
+
+async def test_a_new_name_only_renames_the_statistics(hass: HomeAssistant) -> None:
+    entry = await setup_entry(hass, make_entry([TEMPO_CONTRACT]))
+    before = await rows(hass, f"{TEMPO}_cost", ACTUAL)
+    contract = next(iter(entry.subentries.values()))
+    with patch.object(StatisticsWriter, "_async_clear", autospec=True) as clear:
+        hass.config_entries.async_update_subentry(entry, contract, title="Tempo EDF")
+        await settle(hass)
+    assert {tuple(call.args[1]) for call in clear.call_args_list} == {()}
+    assert await rows(hass, f"{TEMPO}_cost", ACTUAL) == before
+    assert await statistic_name(hass, f"{TEMPO}_cost") == "Tempo EDF total cost"
+    assert (
+        await statistic_name(hass, f"{TEMPO}_energy_blue_hp")
+        == "Tempo EDF energy blue peak"
+    )
+
+
+@pytest.mark.parametrize(
+    ("periods", "cleared"),
+    [
+        pytest.param(
+            [
+                manual_period("2026-01-01", "2026-03-31"),
+                manual_period("2026-04-01", base=0.25),
+            ],
+            False,
+            id="prices-after-the-last-hour",
+        ),
+        pytest.param(
+            [
+                manual_period("2026-01-01", "2026-03-01"),
+                manual_period("2026-03-02", base=0.25),
+            ],
+            True,
+            id="prices-of-hours-written",
+        ),
+    ],
+)
+async def test_only_prices_of_written_hours_rewrite(
+    hass: HomeAssistant, periods: list[dict[str, Any]], *, cleared: bool
+) -> None:
+    offer = contract_subentry(
+        "Offer",
+        uid="offer001",
+        kind=ContractKind.BASE,
+        pricing=PRICING_MANUAL,
+        active_from="2026-01-01",
+        periods=[manual_period("2026-01-01")],
+    )
+    entry = await setup_entry(hass, make_entry([offer]))
+    contract = next(iter(entry.subentries.values()))
+    with patch.object(
+        StatisticsWriter,
+        "_async_clear",
+        autospec=True,
+        side_effect=StatisticsWriter._async_clear,
+    ) as clear:
+        hass.config_entries.async_update_subentry(
+            entry, contract, data={**contract.data, CONF_PERIODS: periods}
+        )
+        await settle(hass)
+    ids = {item for call in clear.call_args_list for item in call.args[1]}
+    assert ({f"{OFFER}_cost", ACTUAL} <= ids) is cleared
+    assert bool(ids) is cleared
+    # 1 March in Paris ends at 23:00 UTC: 23 hours at the first price.
+    expected = 11.5 * 0.19 + 12.5 * 0.25 if cleared else 24 * 0.19
+    assert await last_sum(hass, f"{OFFER}_cost_base") == pytest.approx(expected)
+    assert await last_sum(hass, ACTUAL) == pytest.approx(expected)
+
+
+async def test_new_prices_apply_to_the_next_hours(hass: HomeAssistant) -> None:
+    entry = await setup_entry(
+        hass, make_entry([manual_contract(manual_period("2026-01-01"))])
+    )
+    contract = next(iter(entry.subentries.values()))
+    # The 48 hours end on 2 March at 23:00 UTC, 3 March in Paris.
+    periods = [
+        manual_period("2026-01-01", "2026-03-03"),
+        manual_period("2026-03-04", base=0.25),
+    ]
+    hass.config_entries.async_update_subentry(
+        entry, contract, data={**contract.data, CONF_PERIODS: periods}
+    )
+    await settle(hass)
+    await add_statistic(hass, first=48, hours=48)
+    await refresh(hass, entry)
+    # 4 March starts at 23:00 UTC on the 3rd: 25 hours at the new price.
+    assert await last_sum(hass, f"{OFFER}_cost_base") == pytest.approx(
+        71 * 0.5 * 0.19 + 25 * 0.5 * 0.25
+    )
+
+
+async def test_the_end_of_a_contract_after_the_last_hour(hass: HomeAssistant) -> None:
+    entry = await setup_entry(hass, make_entry([TEMPO_CONTRACT]))
+    contract = next(iter(entry.subentries.values()))
+    with patch.object(StatisticsWriter, "_async_clear", autospec=True) as clear:
+        hass.config_entries.async_update_subentry(
+            entry, contract, data={**contract.data, CONF_ACTIVE_TO: "2026-12-31"}
+        )
+        await settle(hass)
+    assert {tuple(call.args[1]) for call in clear.call_args_list} == {()}
+
+
+async def test_a_contract_that_waits_reads_nothing_again(hass: HomeAssistant) -> None:
+    offer = contract_subentry(
+        "Offer",
+        uid="offer001",
+        kind=ContractKind.BASE,
+        pricing=PRICING_MANUAL,
+        active_from="2026-01-01",
+    )
+    entry = await setup_entry(hass, make_entry([offer]))
+    coordinator: ElectricityContractsCoordinator = entry.runtime_data
+    before = coordinator.data.costing
+    assert before.actual is None
+    await add_statistic(hass, first=48, hours=24)
+    with patch.object(
+        coordinator.costing,
+        "_async_source_rows",
+        side_effect=coordinator.costing._async_source_rows,
+    ) as read:
+        await refresh(hass, entry)
+        await refresh(hass, entry)
+    last = FIRST_HOUR + timedelta(hours=71)
+    assert [call.args[0] for call in read.call_args_list] == [HOURS[-1], last]
+    after = coordinator.data.costing
+    assert after.contracts == before.contracts
+    assert after.last_source_hour == last
+    assert not await rows(hass, f"{OFFER}_cost", ACTUAL)
+
+    # Its prices come: every hour is costed.
+    contract = next(iter(entry.subentries.values()))
+    hass.config_entries.async_update_subentry(
+        entry,
+        contract,
+        data={**contract.data, CONF_PERIODS: [manual_period("2026-01-01")]},
+    )
+    await settle(hass)
+    assert await last_sum(hass, f"{OFFER}_cost_base") == pytest.approx(36 * 0.19)
+    assert await last_sum(hass, ACTUAL) == pytest.approx(36 * 0.19)
+
+
+async def test_a_contract_that_waits_for_a_color(
+    hass: HomeAssistant, sources: Sources, freezer: FrozenDateTimeFactory
+) -> None:
+    sources.public.async_calendar.side_effect = published_calendar(date(2026, 2, 1))
+    entry = await setup_entry(hass, make_entry([TEMPO_CONTRACT, BASE_CONTRACT]))
+    waiting = entry.runtime_data.data.costing.contracts["tempo001"].waiting
+    assert waiting is not None
+    assert waiting.hour == FIRST_HOUR
+    await add_statistic(hass, first=48, hours=24)
+    await refresh(hass, entry)
+    status = entry.runtime_data.data.costing
+    # Base goes on. Tempo doesn't start in the middle, and neither does the
+    # actual cost.
+    assert await last_sum(hass, f"{BASE}_energy_base") == pytest.approx(36.0)
+    assert status.contracts["tempo001"] == SeriesStatus(last_hour=None, waiting=waiting)
+    assert not await rows(hass, f"{TEMPO}_cost", ACTUAL)
+
+    sources.public.async_calendar.side_effect = published_calendar(date(2026, 11, 7))
+    freezer.tick(timedelta(hours=6))
+    await refresh(hass, entry)
+    found = await rows(hass, f"{TEMPO}_cost", ACTUAL)
+    assert len(found[f"{TEMPO}_cost"]) == len(found[ACTUAL]) == 72
 
 
 async def test_manual_contract_without_prices_waits(hass: HomeAssistant) -> None:

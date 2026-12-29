@@ -5,7 +5,7 @@ Pure functions, without Home Assistant: they run in the executor.
 
 from bisect import bisect_left
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, time, timedelta
 from typing import Literal
 
@@ -113,6 +113,8 @@ class Waiting:
 
     reason: Literal["color", "price"]
     day: date
+    hour: datetime
+    """The start of the first hour that couldn't be costed."""
 
 
 def rounded(value: float | None, digits: int) -> float | None:
@@ -231,7 +233,8 @@ def cost_contract(
                 continue
             if (price := sensor.at(hour.start)) is None:
                 return Costed(
-                    costs=costs, waiting=Waiting(reason="price", day=local.date())
+                    costs=costs,
+                    waiting=Waiting(reason="price", day=local.date(), hour=hour.start),
                 )
         try:
             if price is None:
@@ -248,9 +251,15 @@ def cost_contract(
                     fixed_per_year=contract.fixed_per_year,
                 )
         except MissingColorError as err:
-            return Costed(costs=costs, waiting=Waiting(reason="color", day=err.day))
+            return Costed(
+                costs=costs,
+                waiting=Waiting(reason="color", day=err.day, hour=hour.start),
+            )
         except MissingPriceError as err:
-            return Costed(costs=costs, waiting=Waiting(reason="price", day=err.day))
+            return Costed(
+                costs=costs,
+                waiting=Waiting(reason="price", day=err.day, hour=hour.start),
+            )
     return Costed(costs=costs)
 
 
@@ -284,7 +293,12 @@ def cost_actual(
         result = costed[active.uid]
         cost = result.costs.get(hour.start)
         if cost is None:
-            return ActualCosted(costs=costs, waiting=result.waiting)
+            waiting = result.waiting
+            # The contract stopped earlier if it has no price for older hours.
+            return ActualCosted(
+                costs=costs,
+                waiting=replace(waiting, hour=hour.start) if waiting else None,
+            )
         costs[hour.start] = ActualCost(
             variable=sum(cost.variable.values()),
             fixed=cost.fixed,
