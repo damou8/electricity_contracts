@@ -2,6 +2,7 @@
 
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
+from unittest.mock import patch
 
 import pytest
 from elec_tariffs import ContractKind, PricePeriod, TempoColor, Tranche
@@ -418,6 +419,21 @@ async def test_panel_follows_the_entries(hass: HomeAssistant) -> None:
         first.entry_id, ConfigEntryDisabler.USER
     )
     assert not frontend.async_panel_exists(hass, PANEL_URL_PATH)
+
+
+@pytest.mark.usefixtures("statistic", "sources")
+async def test_panel_module_is_read_once(hass: HomeAssistant) -> None:
+    with patch(
+        "custom_components.electricity_contracts.panel._module_version",
+        return_value="abc",
+    ) as version:
+        entry = await setup_entry(hass, make_entry([TEMPO_CONTRACT]))
+        await hass.config_entries.async_reload(entry.entry_id)
+        await hass.async_block_till_done()
+    version.assert_called_once_with()
+    panel = hass.data[frontend.DATA_PANELS][PANEL_URL_PATH]
+    assert panel.config is not None
+    assert panel.config["_panel_custom"]["module_url"].endswith("/panel.js?v=abc")
 
 
 @pytest.mark.usefixtures("statistic", "sources")

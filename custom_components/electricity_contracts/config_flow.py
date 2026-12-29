@@ -796,8 +796,8 @@ class ElectricityContractsOptionsFlow(OptionsFlow):
         """Check the heating page; return what to keep of it.
 
         Its statistics may hold daily values: those days are only counted in kWh.
-        Errors go to the whole form: the frontend doesn't show those of a field
-        inside a section.
+        Errors go to the section they are about, so both can show: the frontend
+        doesn't show those of a field inside a section.
         """
         statistics = list(dict.fromkeys(heating.get(CONF_HEATING_STATISTICS) or []))
         water: str | None = heating.get(CONF_WATER_STATISTIC) or None
@@ -805,11 +805,11 @@ class ElectricityContractsOptionsFlow(OptionsFlow):
         content = heating.get(CONF_HEATING_CONTENT, CONTENT_HEATING)
         water_energy = heating.get(CONF_WATER_ENERGY, ENERGY_ELECTRICITY)
         if error := await self._energy_error(statistics):
-            errors["base"] = f"heating_{error}"
+            errors[SECTION_HEATING] = f"heating_{error}"
         if water and water in statistics:
-            errors["base"] = "water_in_heating"
+            errors[SECTION_WATER] = "water_in_heating"
         elif water and (error := await self._energy_error([water])):
-            errors["base"] = f"water_{error}"
+            errors[SECTION_WATER] = f"water_{error}"
         elif (
             water
             and statistics
@@ -817,7 +817,7 @@ class ElectricityContractsOptionsFlow(OptionsFlow):
             and water_energy != energy
         ):
             # The heating statistics would hold hot water of another energy.
-            errors["base"] = "water_other_energy"
+            errors[SECTION_WATER] = "water_other_energy"
         kept: dict[str, Any] = {}
         if statistics:
             kept[CONF_HEATING_STATISTICS] = statistics

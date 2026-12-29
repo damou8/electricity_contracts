@@ -176,7 +176,7 @@ async def async_setup_entry(
     """Set up a consumption source from a config entry."""
     # Before the first refresh, which takes minutes when a contract was added:
     # the page tells it is preparing the figures meanwhile.
-    await async_register_panel(hass)
+    async_register_panel(hass)
     # Contracts and options change through subentry and options flows;
     # reloading applies them. Listened to before the first refresh: a contract
     # added meanwhile reloads the entry once its setup is done.
