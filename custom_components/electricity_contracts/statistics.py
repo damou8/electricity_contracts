@@ -8,7 +8,8 @@ sums start at the first hour of consumption.
 Statistics are only appended to, hour by hour. They are cleared and written again
 when what they depend on changes: a contract's settings or prices, the activity
 periods, the consumption source, or the source's past values (a Linky import
-started again).
+started again). Only what counts up to the last hour written does: prices that
+start later don't, and a new name only renames the statistics.
 """
 
 import asyncio
@@ -50,6 +51,7 @@ from .costing import (
     ActualCosted,
     ContractInput,
     Costed,
+    Hour,
     Waiting,
     cost_actual,
     cost_contract,
@@ -190,12 +192,30 @@ class _Series:
     """Statistics written together, hour by hour."""
 
     key: str
-    fingerprint: str
+    fingerprint: Callable[[date | None], str]
+    """What the costs depend on, up to a day (French time); None for every day."""
     statistics: tuple[_Statistic, ...]
 
     @property
     def ids(self) -> list[str]:
         return [statistic.statistic_id for statistic in self.statistics]
+
+    @property
+    def names(self) -> list[str]:
+        return [statistic.name for statistic in self.statistics]
+
+
+@dataclass(frozen=True, kw_only=True)
+class _Resume:
+    """Where to go on with a series."""
+
+    last_hour: datetime | None = None
+    """The last hour written, None without any."""
+    sums: dict[str, float] = field(default_factory=dict)
+    read_from: datetime | None = None
+    """The first hour to read from the source, None for all of them."""
+    held: Waiting | None = None
+    """Set when its first hour still can't be costed: nothing to read."""
 
 
 @dataclass(kw_only=True)
@@ -220,6 +240,9 @@ class _State:
                     "fingerprint": str(value["fingerprint"]),
                     "ids": [str(item) for item in value["ids"]],
                     "first_hour": value.get("first_hour"),
+                    "through": value.get("through"),
+                    "names": value.get("names"),
+                    "pending": value.get("pending"),
                 }
                 for key, value in data["series"].items()
             }
@@ -263,15 +286,25 @@ def _fingerprint(value: Any) -> str:
     return hashlib.sha256(text.encode()).hexdigest()[:16]
 
 
-def _periods_value(periods: list[PricePeriod]) -> list[Any]:
+def _french_day(hour: datetime) -> date:
+    return hour.astimezone(FRANCE_TIME_ZONE).date()
+
+
+def _end_through(end: date | None, through: date | None) -> date | None:
+    """Return the end of a period as seen on `through`: still open if later."""
+    return None if end and through and end >= through else end
+
+
+def _periods_value(periods: list[PricePeriod], through: date | None) -> list[Any]:
     return [
         [
             period.start,
-            period.end,
+            _end_through(period.end, through),
             period.fixed_per_year,
             sorted((str(tranche), price) for tranche, price in period.prices.items()),
         ]
         for period in periods
+        if through is None or period.start <= through
     ]
 
 
@@ -347,17 +380,11 @@ class StatisticsWriter:
             await self._store.async_save(self._state.to_store())
             return CostingStatus()
 
-        resume: dict[str, tuple[datetime | None, dict[str, float]]] = {}
-        for key, item in series.items():
-            resume[key] = await self._async_resume_point(item)
-        starts = [start for start, _ in resume.values()]
-        fetch_from = (
-            None if not starts or None in starts else min(s for s in starts if s)
-        )
-        source_rows, last_row = await self._async_source_rows(fetch_from)
+        resume = await self._async_resume(series, inputs, entry_contracts, calendar)
+        source_rows, last_row = await self._async_source_rows(self._read_from(resume))
 
         contract_inputs = await self._async_with_hourly_prices(
-            entry_contracts, [inputs[key] for key in inputs], source_rows
+            entry_contracts, list(inputs.values()), source_rows
         )
         costed, actual = await self.hass.async_add_executor_job(
             partial(
@@ -367,6 +394,7 @@ class StatisticsWriter:
                 # The coordinator's copy: nothing changes it while it is costed.
                 calendar,
                 ACTUAL in series,
+                {key: point.held for key, point in resume.items() if point.held},
             )
         )
         if self._stopped:
@@ -374,30 +402,10 @@ class StatisticsWriter:
 
         status: dict[str, SeriesStatus] = {}
         for key, item in series.items():
-            last_start, sums = resume[key]
             costs = actual if key == ACTUAL else costed[key]
             assert costs is not None
-            written = self._write(item, costs, last_start, sums)
-            # Kept while the series is resumed: rewritten, it starts again.
-            first: float | None = (
-                self._state.series.get(key, {}).get("first_hour")
-                if last_start is not None
-                else None
-            )
-            if last_start is None and written is not None and costs.costs:
-                first = min(costs.costs).timestamp()
-                if self._state.first_hour is None or first < self._state.first_hour:
-                    self._state.first_hour = first
-            status[key] = SeriesStatus(
-                last_hour=written or last_start,
-                waiting=costs.waiting,
-                first_hour=_time(first),
-            )
-            self._state.series[key] = {
-                "fingerprint": item.fingerprint,
-                "ids": item.ids,
-                "first_hour": first,
-            }
+            last_source = source_rows[-1][0] if source_rows else None
+            status[key] = self._write_series(item, costs, resume[key], last_source)
 
         self._state.source_object = self.prefix
         if last_row is not None:
@@ -413,6 +421,112 @@ class StatisticsWriter:
             first_hour=_time(self._state.first_hour),
         )
 
+    def _read_from(self, resume: Mapping[str, _Resume]) -> datetime | None:
+        """Return the first hour to read from the source, None for all of them."""
+        starts = [point.read_from for point in resume.values() if not point.held]
+        if not starts:
+            # Nothing to cost: only where the source is now.
+            return _time(self._state.source_start)
+        known = [start for start in starts if start is not None]
+        return min(known) if len(known) == len(starts) else None
+
+    def _write_series(
+        self,
+        series: _Series,
+        costs: Costed | ActualCosted,
+        resume: _Resume,
+        last_source: datetime | None,
+    ) -> SeriesStatus:
+        """Write the new hours of a series, and record how far it is."""
+        state = self._state
+        before = state.series.get(series.key, {})
+        written = self._write(series, costs, resume.last_hour, resume.sums)
+        last_hour = written or resume.last_hour
+        # Kept while the series is resumed: rewritten, it starts again.
+        first: float | None = (
+            before.get("first_hour") if resume.last_hour is not None else None
+        )
+        if resume.last_hour is None and written is not None:
+            first = min(costs.costs).timestamp()
+            if state.first_hour is None or first < state.first_hour:
+                state.first_hour = first
+        if (
+            resume.last_hour is not None
+            and written is None
+            and before.get("names") != series.names
+        ):
+            # New rows bring the names with them.
+            for item in series.statistics:
+                async_add_external_statistics(self.hass, self._metadata(item), [])
+        pending = before.get("pending")
+        if last_hour is not None:
+            pending = None
+        elif resume.held is None:
+            hour = costs.waiting.hour if costs.waiting else last_source
+            pending = (
+                {
+                    "hour": hour.timestamp(),
+                    "waiting": costs.waiting is not None,
+                }
+                if hour
+                else None
+            )
+        reached = last_hour or (_time(pending["hour"]) if pending else None)
+        through = _french_day(reached) if reached else None
+        state.series[series.key] = {
+            "fingerprint": series.fingerprint(through),
+            "through": through.isoformat() if through else None,
+            "ids": series.ids,
+            "names": series.names,
+            "first_hour": first,
+            "pending": pending,
+        }
+        return SeriesStatus(
+            last_hour=last_hour, waiting=costs.waiting, first_hour=_time(first)
+        )
+
+    async def _async_resume(
+        self,
+        series: Mapping[str, _Series],
+        inputs: Mapping[str, ContractInput],
+        entry_contracts: list[Contract],
+        calendar: DayCalendar,
+    ) -> dict[str, _Resume]:
+        """Return where to go on with each series.
+
+        A series without any hour written isn't read from the first hour of the
+        source at every update: nothing changed for the hours seen before.
+        """
+        resume: dict[str, _Resume] = {}
+        for key, item in series.items():
+            last_hour, sums = await self._async_resume_point(item)
+            pending = self._state.series.get(key, {}).get("pending")
+            if last_hour is not None or not pending:
+                resume[key] = _Resume(
+                    last_hour=last_hour, sums=sums, read_from=last_hour
+                )
+                continue
+            hour = datetime.fromtimestamp(pending["hour"], UTC)
+            if key != ACTUAL:
+                [contract] = await self._async_with_hourly_prices(
+                    entry_contracts, [inputs[key]], [(hour, 0.0)]
+                )
+                resume[key] = _resume_pending(
+                    contract, hour, calendar, waiting=pending["waiting"]
+                )
+                continue
+            # Last of the series: it waits for the contract in force that day.
+            active = next(
+                (c for c in inputs.values() if c.active_on(_french_day(hour))), None
+            )
+            resume[key] = _Resume(
+                read_from=hour if pending["waiting"] else None,
+                held=(
+                    resume[active.uid].held if active and pending["waiting"] else None
+                ),
+            )
+        return resume
+
     async def _async_with_hourly_prices(
         self,
         entry_contracts: list[Contract],
@@ -420,10 +534,11 @@ class StatisticsWriter:
         rows: list[tuple[datetime, float]],
     ) -> list[ContractInput]:
         """Give the contracts priced by a sensor the price of the hours to cost."""
+        wanted = {item.uid for item in inputs}
         entities = {
             contract.uid: contract.entity.entity_id
             for contract in entry_contracts
-            if contract.entity is not None
+            if contract.entity is not None and contract.uid in wanted
         }
         if not entities or not rows:
             return inputs
@@ -445,7 +560,7 @@ class StatisticsWriter:
     ) -> tuple[dict[str, ContractInput], dict[str, _Series]]:
         inputs: dict[str, ContractInput] = {}
         series: dict[str, _Series] = {}
-        fingerprints: dict[str, str] = {}
+        fingerprints: dict[str, Callable[[date | None], str]] = {}
         for contract in entry_contracts:
             # A sensor's prices are read hour by hour, with the source's rows.
             periods = (
@@ -463,23 +578,34 @@ class StatisticsWriter:
                     contract.entity.fixed_per_year if contract.entity else 0.0
                 ),
             )
-            fingerprints[contract.uid] = self._contract_fingerprint(contract, periods)
+            fingerprints[contract.uid] = partial(
+                self._contract_fingerprint, contract, periods
+            )
             series[contract.uid] = self._contract_series(
                 contract, fingerprints[contract.uid]
             )
         active = [contract for contract in entry_contracts if contract.active_from]
         if active:
-            fingerprint = _fingerprint(
-                {
-                    "version": COSTING_VERSION,
-                    "names": self._names["actual"],
-                    "currency": self._currency,
-                    "contracts": [
-                        [c.uid, c.active_from, c.active_to, fingerprints[c.uid]]
-                        for c in active
-                    ],
-                }
-            )
+
+            def fingerprint(through: date | None) -> str:
+                return _fingerprint(
+                    {
+                        "version": COSTING_VERSION,
+                        "currency": self._currency,
+                        "contracts": [
+                            [
+                                c.uid,
+                                c.active_from,
+                                _end_through(c.active_to, through),
+                                fingerprints[c.uid](through),
+                            ]
+                            for c in active
+                            if through is None
+                            or (c.active_from and c.active_from <= through)
+                        ],
+                    }
+                )
+
             ids = self.actual_statistics()
             series[ACTUAL] = _Series(
                 key=ACTUAL,
@@ -508,19 +634,16 @@ class StatisticsWriter:
         return inputs, series
 
     def _contract_fingerprint(
-        self, contract: Contract, periods: list[PricePeriod]
+        self, contract: Contract, periods: list[PricePeriod], through: date | None
     ) -> str:
         value: dict[str, Any] = {
             "version": COSTING_VERSION,
-            "name": contract.name,
-            "names": self._names["energy"],
             "currency": self._currency,
             "kind": contract.kind,
             "off_peak": [format_time_range(r) for r in contract.rules.off_peak],
             "weekend": contract.rules.weekend_off_peak,
-            "periods": _periods_value(periods),
+            "periods": _periods_value(periods, through),
         }
-        # Only when set: the statistics written before 0.7 stay as they are.
         if contract.entity is not None:
             value["entity"] = [
                 contract.entity.entity_id,
@@ -528,7 +651,9 @@ class StatisticsWriter:
             ]
         return _fingerprint(value)
 
-    def _contract_series(self, contract: Contract, fingerprint: str) -> _Series:
+    def _contract_series(
+        self, contract: Contract, fingerprint: Callable[[date | None], str]
+    ) -> _Series:
         ids = self.contract_statistics(contract.uid, contract.kind)
         name = contract.name
         statistics: list[_Statistic] = []
@@ -607,7 +732,11 @@ class StatisticsWriter:
             self._recompute_all = False
         for key in list(state.series):
             wanted = series.get(key)
-            if wanted is None or wanted.fingerprint != state.series[key]["fingerprint"]:
+            record = state.series[key]
+            through = (
+                date.fromisoformat(record["through"]) if record["through"] else None
+            )
+            if wanted is None or wanted.fingerprint(through) != record["fingerprint"]:
                 to_clear.extend(state.series.pop(key)["ids"])
         for key, item in series.items():
             if key not in state.series:
@@ -777,11 +906,40 @@ def _cost_all(
     rows: list[tuple[datetime, float]],
     calendar: DayCalendar,
     with_actual: bool,  # noqa: FBT001 - called through partial
+    held: Mapping[str, Waiting],
 ) -> tuple[dict[str, Costed], ActualCosted | None]:
+    """Cost the rows under each contract, but those `held` back before them."""
     hours = hourly_rows(rows)
-    costed = {item.uid: cost_contract(item, hours, calendar) for item in inputs}
-    actual = cost_actual(inputs, costed, hours) if with_actual else None
-    return costed, actual
+    costed = {
+        item.uid: Costed(waiting=held[item.uid])
+        if item.uid in held
+        else cost_contract(item, hours, calendar)
+        for item in inputs
+    }
+    if not with_actual:
+        return costed, None
+    if ACTUAL in held:
+        return costed, ActualCosted(waiting=held[ACTUAL])
+    return costed, cost_actual(inputs, costed, hours)
+
+
+def _resume_pending(
+    contract: ContractInput, hour: datetime, calendar: DayCalendar, *, waiting: bool
+) -> _Resume:
+    """Return where to go on with a contract without any hour written.
+
+    `hour` is the first one it was `waiting` for, else the last one seen: none
+    before it could be costed.
+    """
+    if waiting:
+        found = cost_contract(contract, [Hour(start=hour, kwh=0.0)], calendar)
+        return _Resume(read_from=hour, held=found.waiting)
+    sensor = contract.sensor_prices
+    if sensor is None or not sensor.before_first(hour):
+        # Only daily rows until now, which are told by the rows around them, or
+        # a sensor given older prices: every row is read again.
+        return _Resume()
+    return _Resume(read_from=hour)
 
 
 async def async_statistic_first_day(

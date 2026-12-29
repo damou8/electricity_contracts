@@ -48,10 +48,12 @@ Dans l'éditeur de la carte, cherchez les statistiques par leur nom (« Tempo co
 ### Quand les statistiques sont recalculées
 
 Les statistiques ne font que s'allonger, heure par heure. Celles d'un contrat sont effacées et recalculées depuis la première heure quand :
-- ses réglages ou ses prix changent ;
-- un nouveau tarif réglementé est publié.
+- ses heures creuses, son type ou l'origine de ses prix changent ;
+- un prix d'une heure déjà calculée change.
 
-Le coût réel est recalculé quand une période d'activité change. Tout est recalculé quand :
+Un prix qui commence après la dernière heure calculée ne recalcule rien, comme un nouveau tarif réglementé publié à l'avance : il s'applique aux heures suivantes. Un nouveau nom change seulement le nom des statistiques.
+
+Le coût réel est recalculé quand un contrat commence ou finit à un autre jour, sauf si ce jour vient après la dernière heure calculée. Tout est recalculé quand :
 - la source change ;
 - l'App Linky réimporte un historique différent.
 
@@ -126,10 +128,12 @@ Names follow the server language.
 - **Energy dashboard**: in the settings of your grid consumption, track the costs with a total cost entity or statistic and pick **Actual cost**. Prefer it to the Current price sensor: Linky consumption arrives the next day, and the dashboard would cost it at the price of the time of the import.
 - **Comparing contracts**: a `statistics-graph` card with the total costs of your contracts, `stat_types: [change]` and `energy_date_selection: true`, shows what each contract would have cost over the period chosen in the Energy date picker.
 - **Recomputing**: statistics only grow, hour by hour. A contract's statistics are cleared and written again when:
-  - its settings or prices change;
-  - a new regulated price is published.
+  - its off-peak hours, its kind or where its prices come from change;
+  - a price of an hour already costed changes.
 
-  The actual cost is written again when the days in force of a contract change. Everything is written again when:
+  A price that starts after the last hour costed rewrites nothing, like a new regulated price published in advance: it applies to the next hours. A new name only renames the statistics.
+
+  The actual cost is written again when a contract starts or ends on another day, unless that day comes after the last hour costed. Everything is written again when:
   - the source changes;
   - the Linky app imports a different history.
 
