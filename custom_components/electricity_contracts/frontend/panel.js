@@ -4,6 +4,8 @@
 const DOMAIN = "electricity_contracts";
 // The page of the integration in Home Assistant, where its options are.
 const INTEGRATION_URL = `/config/integrations/integration/${DOMAIN}`;
+// The locale that writes numbers like each choice of the user's profile.
+const NUMBER_LOCALES = { comma_decimal: "en-US", decimal_comma: "de", space_comma: "fr", quote_decimal: "de-CH" };
 const SVG_NS = "http://www.w3.org/2000/svg";
 const DAY_MS = 86400000;
 const SERIES_SLOTS = 8;
@@ -13,6 +15,7 @@ const ACTUAL = "actual";
 const STRINGS = {
   en: {
     title: "Contracts",
+    source: "Consumption source",
     tabFollow: "Overview",
     tabUnderstand: "Understand",
     tabCompare: "Compare",
@@ -345,6 +348,7 @@ const STRINGS = {
   },
   fr: {
     title: "Contrats",
+    source: "Source de consommation",
     tabFollow: "Suivi",
     tabUnderstand: "Comprendre",
     tabCompare: "Comparer",
@@ -1601,13 +1605,28 @@ class ElectricityContractsPanel extends HTMLElement {
     return (this._hass.locale && this._hass.locale.language) || this._hass.language || "en";
   }
 
+  // Numbers as the user's profile sets them, like the rest of Home Assistant.
+  _numberFormat(options) {
+    const choice = this._hass.locale && this._hass.locale.number_format;
+    if (choice === "none") return new Intl.NumberFormat("en-US", { ...options, useGrouping: false });
+    return new Intl.NumberFormat(choice === "system" ? undefined : NUMBER_LOCALES[choice] || this._locale, options);
+  }
+
+  // Whether the user's profile shows hours as AM and PM.
+  get _twelveHours() {
+    const choice = this._hass.locale && this._hass.locale.time_format;
+    if (choice === "12" || choice === "24") return choice === "12";
+    const locale = choice === "system" ? undefined : this._locale;
+    return Boolean(new Intl.DateTimeFormat(locale, { hour: "numeric" }).resolvedOptions().hour12);
+  }
+
   _t(key, values) {
     const text = STRINGS[this._language][key] ?? STRINGS.en[key] ?? key;
     return values ? format(text, values) : text;
   }
 
   _money(value, digits = 2, signDisplay = "auto") {
-    return new Intl.NumberFormat(this._locale, {
+    return this._numberFormat({
       style: "currency",
       // Every price is in euros, whatever the server's currency.
       currency: "EUR",
@@ -1629,15 +1648,15 @@ class ElectricityContractsPanel extends HTMLElement {
   // Whole kWh, with a decimal under 100.
   _kwh(value) {
     const digits = Math.abs(value) < 100 ? 1 : 0;
-    return `${new Intl.NumberFormat(this._locale, { maximumFractionDigits: digits }).format(value)} kWh`;
+    return `${this._numberFormat({ maximumFractionDigits: digits }).format(value)} kWh`;
   }
 
   _percent(value) {
-    return new Intl.NumberFormat(this._locale, { style: "percent", maximumFractionDigits: 1, signDisplay: "exceptZero" }).format(value);
+    return this._numberFormat({ style: "percent", maximumFractionDigits: 1, signDisplay: "exceptZero" }).format(value);
   }
 
   _number(value, digits = 0) {
-    return new Intl.NumberFormat(this._locale, {
+    return this._numberFormat({
       minimumFractionDigits: digits,
       maximumFractionDigits: digits,
     }).format(value);
@@ -1915,7 +1934,7 @@ class ElectricityContractsPanel extends HTMLElement {
     const select = h(
       "select",
       {
-        "aria-label": "Source",
+        "aria-label": this._t("source"),
         onchange: (event) => {
           this._entryId = event.target.value;
           this._resetPeriod();
@@ -2578,7 +2597,7 @@ class ElectricityContractsPanel extends HTMLElement {
   }
 
   _share(value, digits = 0) {
-    return new Intl.NumberFormat(this._locale, { style: "percent", minimumFractionDigits: digits, maximumFractionDigits: digits }).format(value);
+    return this._numberFormat({ style: "percent", minimumFractionDigits: digits, maximumFractionDigits: digits }).format(value);
   }
 
   _contractsToday() {
@@ -2625,7 +2644,7 @@ class ElectricityContractsPanel extends HTMLElement {
           contract.kva ? `${contract.kva} kVA` : null,
           this._t(this._pricingKey(contract)),
           this._t("since", { date: this._dayLabel(contract.active_from) }),
-          contract.off_peak.length ? this._t("offPeakHours", { ranges: contract.off_peak.join(", ") }) : null,
+          contract.off_peak.length ? this._t("offPeakHours", { ranges: contract.off_peak.map((range) => this._timeRange(range)).join(", ") }) : null,
           contract.weekend_off_peak ? this._t("weekendOffPeak") : null,
         ];
         const sub = h("p", { class: "sub facts" }, facts.filter(Boolean).join(" · "));
@@ -2660,7 +2679,7 @@ class ElectricityContractsPanel extends HTMLElement {
       this._pricePeriods[contract.id] = position;
       this._renderContent();
     };
-    const percent = new Intl.NumberFormat(this._locale, { style: "percent", maximumFractionDigits: 1, signDisplay: "exceptZero" });
+    const percent = this._numberFormat({ style: "percent", maximumFractionDigits: 1, signDisplay: "exceptZero" });
     const tile = (label, color, values, text) => {
       const known = values.filter((value) => value !== null);
       const min = Math.min(...known);
@@ -3021,7 +3040,7 @@ class ElectricityContractsPanel extends HTMLElement {
       top: margin.top,
       height: plotHeight,
       count: items.length,
-      label: (index) => this._bucketLabel(items[index].start, true, buckets.monthly),
+      label: (index) => this._columnLabel(frame, index, series),
       rows: (index) => this._tooltipContent(frame, index, series),
     });
     container.replaceChildren(root, tooltip);
@@ -3146,6 +3165,15 @@ class ElectricityContractsPanel extends HTMLElement {
     return [h("div", { class: "head" }, `${this._bucketLabel(bucket.start, true, frame.monthly)}${total}`), ...rows];
   }
 
+  // What the tooltip of a column shows, in one line for the screen readers.
+  _columnLabel(frame, index, series) {
+    const formatValue = frame.format || ((amount) => this._money(amount));
+    const values = series.map((item) => `${item.name} ${formatValue(item.values[index])}`);
+    const temperature = frame.temperatures ? frame.temperatures[index] : null;
+    if (temperature !== null) values.push(`${this._t("temperature")} ${this._degrees(temperature)}`);
+    return [this._bucketLabel(frame.buckets.items[index].start, true, frame.monthly), ...values].join(", ");
+  }
+
   _seriesTable(value, withActual, contracts = this._data.contracts, extra = null, formatAmount = (amount) => this._money(amount), buckets = this._data.series) {
     const head = h(
       "tr",
@@ -3219,7 +3247,7 @@ class ElectricityContractsPanel extends HTMLElement {
   }
 
   _time(iso) {
-    return new Intl.DateTimeFormat(this._locale, { hour: "numeric", minute: "2-digit", timeZone: "Europe/Paris" }).format(new Date(iso));
+    return new Intl.DateTimeFormat(this._locale, { hour: "numeric", minute: "2-digit", hourCycle: this._twelveHours ? "h12" : "h23", timeZone: "Europe/Paris" }).format(new Date(iso));
   }
 
   _degrees(value) {
@@ -3551,7 +3579,18 @@ class ElectricityContractsPanel extends HTMLElement {
     return tranches.filter(([tranche]) => tranche === "hc" || tranche.endsWith("_hc")).reduce((sum, [, item]) => sum + item.energy, 0) / energy;
   }
 
+  // An off-peak range, given like "22:00-06:00".
+  _timeRange(range) {
+    const times = range.split("-");
+    if (!this._twelveHours) return times.join("–");
+    const format = new Intl.DateTimeFormat(this._locale, { hour: "numeric", minute: "2-digit", hourCycle: "h12", timeZone: "UTC" });
+    return times.map((time) => format.format(new Date(`2000-01-01T${time}:00Z`))).join(" – ");
+  }
+
   _hour(hour) {
+    if (this._twelveHours) {
+      return new Intl.DateTimeFormat(this._locale, { hour: "numeric", hourCycle: "h12", timeZone: "UTC" }).format(Date.UTC(2000, 0, 1, hour % 24));
+    }
     return this._t("hourOfDay", { hour: hour % 24 });
   }
 
@@ -4329,7 +4368,7 @@ class ElectricityContractsPanel extends HTMLElement {
       const facts = (
         contract.id === mine
           ? [this._t("yourContract")]
-          : [kind !== contract.name ? kind : null, ...(info.off_peak || []).map((range) => range.replace("-", "–")), info.kva ? `${info.kva} kVA` : null].filter(Boolean)
+          : [kind !== contract.name ? kind : null, ...(info.off_peak || []).map((range) => this._timeRange(range)), info.kva ? `${info.kva} kVA` : null].filter(Boolean)
       ).flatMap((fact, position) => [position ? " · " : null, h("span", { class: "fact" }, fact)]);
       const difference = actual ? contract.total_cost - actual.total_cost : null;
       const sub = difference === null || Math.abs(difference) < 0.5 ? "" : `${this._money(difference, 0, "exceptZero")} · ${this._percent(difference / actual.total_cost)}`;
