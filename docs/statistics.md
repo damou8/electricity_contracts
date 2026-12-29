@@ -8,7 +8,7 @@ Pour chaque contrat, l'intégration écrit des statistiques horaires :
 
 | Statistique | Contenu |
 | --- | --- |
-| `<contrat> énergie <tranche>` | kWh consommés dans chaque tranche (Bleu HC, Rouge HP, HP…). |
+| `<contrat> énergie <tranche>` | kWh consommés dans chaque tranche (Bleu heures creuses, Rouge heures pleines, Heures pleines…). |
 | `<contrat> coût <tranche>` | Coût de cette énergie. |
 | `<contrat> énergie totale` | kWh de toutes les tranches. |
 | `<contrat> abonnement` | Part fixe annuelle, répartie sur chaque heure de l'année. |
@@ -25,7 +25,7 @@ Elles commencent à la première heure de consommation et suivent la source au f
 
 Dans la configuration du tableau de bord Énergie, ouvrez votre consommation électrique. Choisissez de suivre les coûts avec une entité ou une statistique de coût total, puis sélectionnez la statistique **Coût réel**.
 
-Préférez-la au capteur Prix actuel : la consommation Linky arrive le lendemain, et le tableau la valoriserait au prix du moment de l'import.
+Préférez-la au capteur Prix actuel : la consommation du compteur Linky arrive le lendemain, et le tableau la valoriserait au prix du moment de l'import.
 
 ### Comparer des contrats sur un graphique
 
@@ -93,7 +93,7 @@ Les heures sont valorisées à chaque vérification, donc au plus une heure apr�
 
 ## Historique quotidien
 
-Sans courbe de charge, le Linky ne remonte qu'une consommation par jour. L'App Linky l'enregistre en une ligne à minuit, et c'est souvent le cas de l'historique antérieur à l'activation de la courbe de charge.
+Sans courbe de charge (la consommation heure par heure), le compteur Linky ne remonte qu'une consommation par jour. L'App Linky l'enregistre en une ligne à minuit, et c'est souvent le cas de l'historique antérieur à l'activation de la courbe de charge.
 
 Ces totaux quotidiens ne sont pas valorisés : on ne sait pas comment ils se répartissent entre heures creuses et heures pleines, et l'intégration ne fait pas d'estimation. Les statistiques commencent à la première heure mesurée. Une heure qui manque dans la source reste vide.
 
@@ -125,7 +125,7 @@ If at least one contract has days in force, three statistics follow your actual 
 
 Names follow the server language.
 
-- **Energy dashboard**: in the settings of your grid consumption, track the costs with a total cost entity or statistic and pick **Actual cost**. Prefer it to the Current price sensor: Linky consumption arrives the next day, and the dashboard would cost it at the price of the time of the import.
+- **Energy dashboard**: in the settings of your grid consumption, track the costs with a total cost entity or statistic and pick **Actual cost**. Prefer it to the Current price sensor: the Linky meter's consumption arrives the next day, and the dashboard would cost it at the price of the time of the import.
 - **Comparing contracts**: a `statistics-graph` card with the total costs of your contracts, `stat_types: [change]` and `energy_date_selection: true`, shows what each contract would have cost over the period chosen in the Energy date picker.
 - **Recomputing**: statistics only grow, hour by hour. A contract's statistics are cleared and written again when:
   - its off-peak hours, its kind or where its prices come from change;
@@ -146,11 +146,11 @@ The integration checks its sources every hour and downloads only what is missing
 - **Tempo colors**: at the first setup, every season since the first hour of consumption; then tomorrow's color once RTE publishes it (around 11:00), retried hourly until it is out;
 - past colors are kept and never asked again.
 
-Hours are costed at each check, at most an hour after the Linky import.
+Hours are costed at each check, at most an hour after the Linky app's import.
 
 ### Daily history
 
-Without a load curve, a Linky meter only reports one value a day. The Linky app writes it as one row at midnight, which is often the case for the history older than the load curve.
+Without a load curve (the consumption hour by hour), a Linky meter only reports one value a day. The Linky app writes it as one row at midnight, which is often the case for the history older than the load curve.
 
 Daily totals aren't costed: how they split between off-peak and peak hours isn't known, and the integration doesn't estimate it. Statistics start at the first measured hour. An hour missing from the source stays empty.
 

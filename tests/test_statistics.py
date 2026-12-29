@@ -216,7 +216,10 @@ async def test_french_names(hass: HomeAssistant) -> None:
             hass, statistic_ids={f"{TEMPO}_energy_white_hc", f"{TEMPO}_cost_fixed"}
         )
     )
-    assert metadata[f"{TEMPO}_energy_white_hc"][1]["name"] == "Tempo énergie Blanc HC"
+    assert (
+        metadata[f"{TEMPO}_energy_white_hc"][1]["name"]
+        == "Tempo énergie Blanc heures creuses"
+    )
     assert metadata[f"{TEMPO}_cost_fixed"][1]["name"] == "Tempo abonnement"
 
 
