@@ -2644,7 +2644,7 @@ class ElectricityContractsPanel extends HTMLElement {
           contract.kva ? `${contract.kva} kVA` : null,
           this._t(this._pricingKey(contract)),
           this._t("since", { date: this._dayLabel(contract.active_from) }),
-          contract.off_peak.length ? this._t("offPeakHours", { ranges: contract.off_peak.join(", ") }) : null,
+          contract.off_peak.length ? this._t("offPeakHours", { ranges: contract.off_peak.map((range) => this._timeRange(range)).join(", ") }) : null,
           contract.weekend_off_peak ? this._t("weekendOffPeak") : null,
         ];
         const sub = h("p", { class: "sub facts" }, facts.filter(Boolean).join(" · "));
@@ -3579,6 +3579,14 @@ class ElectricityContractsPanel extends HTMLElement {
     return tranches.filter(([tranche]) => tranche === "hc" || tranche.endsWith("_hc")).reduce((sum, [, item]) => sum + item.energy, 0) / energy;
   }
 
+  // An off-peak range, given like "22:00-06:00".
+  _timeRange(range) {
+    const times = range.split("-");
+    if (!this._twelveHours) return times.join("–");
+    const format = new Intl.DateTimeFormat(this._locale, { hour: "numeric", minute: "2-digit", hourCycle: "h12", timeZone: "UTC" });
+    return times.map((time) => format.format(new Date(`2000-01-01T${time}:00Z`))).join(" – ");
+  }
+
   _hour(hour) {
     if (this._twelveHours) {
       return new Intl.DateTimeFormat(this._locale, { hour: "numeric", hourCycle: "h12", timeZone: "UTC" }).format(Date.UTC(2000, 0, 1, hour % 24));
@@ -4360,7 +4368,7 @@ class ElectricityContractsPanel extends HTMLElement {
       const facts = (
         contract.id === mine
           ? [this._t("yourContract")]
-          : [kind !== contract.name ? kind : null, ...(info.off_peak || []).map((range) => range.replace("-", "–")), info.kva ? `${info.kva} kVA` : null].filter(Boolean)
+          : [kind !== contract.name ? kind : null, ...(info.off_peak || []).map((range) => this._timeRange(range)), info.kva ? `${info.kva} kVA` : null].filter(Boolean)
       ).flatMap((fact, position) => [position ? " · " : null, h("span", { class: "fact" }, fact)]);
       const difference = actual ? contract.total_cost - actual.total_cost : null;
       const sub = difference === null || Math.abs(difference) < 0.5 ? "" : `${this._money(difference, 0, "exceptZero")} · ${this._percent(difference / actual.total_cost)}`;
