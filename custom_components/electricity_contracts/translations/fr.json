@@ -8,17 +8,17 @@
           "statistic_id": "Statistique de consommation (facultatif)"
         },
         "data_description": {
-          "statistic_id": "Statistique horaire d'énergie du compteur, comme la statistique linky:… importée par l'App Linky (nommée d'après le numéro du compteur). Les coûts et les comparaisons en ont besoin."
+          "statistic_id": "Choisissez la statistique horaire d'énergie du compteur, comme celle que l'App Linky importe. Son nom commence par linky: et contient le numéro du compteur. Les coûts et les comparaisons en ont besoin."
         }
       },
       "reconfigure": {
         "title": "Changer la source de consommation",
-        "description": "Par exemple après un changement de compteur. Tous les contrats sont recalculés sur la nouvelle statistique. Laissée vide, la source n'a pas de compteur.",
+        "description": "Changez la source après un changement de compteur, par exemple. Tous les contrats sont recalculés sur la nouvelle statistique. Si vous laissez le champ vide, la source n'a pas de compteur.",
         "data": {
           "statistic_id": "Statistique de consommation (facultatif)"
         },
         "data_description": {
-          "statistic_id": "Statistique horaire d'énergie du compteur, comme la statistique linky:… importée par l'App Linky (nommée d'après le numéro du compteur). Les coûts et les comparaisons en ont besoin."
+          "statistic_id": "Choisissez la statistique horaire d'énergie du compteur, comme celle que l'App Linky importe. Son nom commence par linky: et contient le numéro du compteur. Les coûts et les comparaisons en ont besoin."
         }
       }
     },
@@ -49,10 +49,10 @@
           "rte": "Secours Tempo : API officielle de RTE"
         },
         "menu_option_descriptions": {
-          "outdoor": "Un thermomètre extérieur, ou la météo Open-Meteo.",
-          "indoor": "Les thermomètres de la maison, pour le simulateur de réglage.",
-          "heating": "Les statistiques qui mesurent le chauffage et l'eau chaude.",
-          "rte": "Des identifiants RTE, pour le jour où le calendrier Tempo public ne répond plus."
+          "outdoor": "Choisissez un thermomètre extérieur, ou la météo d'Open-Meteo.",
+          "indoor": "Le simulateur de réglage a besoin des thermomètres de la maison.",
+          "heating": "Choisissez les statistiques qui mesurent le chauffage et l'eau chaude.",
+          "rte": "Ces identifiants servent quand le calendrier Tempo public ne répond plus."
         }
       },
       "outdoor": {
@@ -68,7 +68,7 @@
       },
       "indoor": {
         "title": "Température intérieure",
-        "description": "Facultatif. Le simulateur de réglage de l'onglet Chauffage part de la moyenne de ces thermomètres. Sans eux, il est désactivé.",
+        "description": "Cette page est facultative. Le simulateur de réglage de l'onglet Chauffage part de la moyenne de ces thermomètres. Sans eux, il est désactivé.",
         "data": {
           "indoor_temperatures": "Thermomètres intérieurs"
         },
@@ -78,7 +78,7 @@
       },
       "heating": {
         "title": "Chauffage et eau chaude",
-        "description": "Ces statistiques mesurent votre chauffage. Sans elles, l'onglet Chauffage l'estime d'après la consommation du Linky et la température extérieure.",
+        "description": "Ces statistiques mesurent votre chauffage. Sans elles, l'onglet Chauffage l'estime d'après la consommation du compteur Linky et la température extérieure.",
         "sections": {
           "heating": {
             "name": "Chauffage",
@@ -88,14 +88,14 @@
               "heating_content": "Ce que mesurent ces statistiques"
             },
             "data_description": {
-              "heating_statistics": "Un ou plusieurs totaux d'énergie, par exemple un par radiateur ou le compteur de gaz. L'intégration les additionne.",
-              "heating_energy": "L'électricité est déjà comptée par le Linky, aux prix de vos contrats d'électricité. Le gaz est compté au prix du contrat de gaz en vigueur chaque jour, abonnement compris.",
+              "heating_statistics": "Choisissez un ou plusieurs totaux d'énergie, par exemple un par radiateur ou le compteur de gaz. L'intégration les additionne.",
+              "heating_energy": "Le compteur Linky compte déjà l'électricité, aux prix de vos contrats d'électricité. Le gaz est compté au prix du contrat de gaz en vigueur chaque jour, abonnement compris.",
               "heating_content": "Quand elles comptent aussi l'eau chaude, l'intégration l'estime d'après les jours sans chauffage, sauf si l'eau chaude a sa propre statistique."
             }
           },
           "water": {
             "name": "Eau chaude",
-            "description": "Facultatif. Choisissez sa statistique si l'eau chaude est suivie à part : elle est alors mesurée plutôt qu'estimée.",
+            "description": "Cette statistique est facultative. Choisissez-la si l'eau chaude est suivie à part : elle est alors mesurée plutôt qu'estimée.",
             "data": {
               "water_statistic": "Statistique de l'eau chaude",
               "water_energy": "Énergie de l'eau chaude"
@@ -113,29 +113,29 @@
       }
     },
     "error": {
-      "statistic_not_found": "Ce capteur ne garde pas de statistiques : il lui faut la classe d'état measurement.",
+      "statistic_not_found": "Home Assistant ne garde pas de statistiques pour ce capteur. Choisissez-en un autre, ou donnez-lui l'attribut state_class: measurement, qui les active.",
       "statistic_not_temperature": "Ce capteur ne mesure pas une température (°C, °F…).",
-      "statistic_no_mean": "Ce capteur n'a pas de moyenne horaire : il lui faut la classe d'état measurement.",
+      "statistic_no_mean": "Home Assistant ne garde pas de moyenne horaire pour ce capteur. Choisissez-en un autre, ou donnez-lui l'attribut state_class: measurement, qui l'active.",
       "incomplete_credentials": "Saisissez l'ID client et le secret.",
       "invalid_auth": "RTE a refusé ces identifiants.",
       "cannot_connect": "Impossible de joindre RTE. Réessayez plus tard.",
-      "heating_is_source": "Statistiques du chauffage : l'une d'elles est la source de consommation elle-même. Choisissez les statistiques du chauffage seul.",
-      "heating_statistic_not_found": "Statistiques du chauffage : l'une d'elles n'a pas de statistiques.",
-      "heating_statistic_not_energy": "Statistiques du chauffage : l'une d'elles n'est pas une énergie (Wh, kWh…).",
-      "heating_statistic_no_sum": "Statistiques du chauffage : l'une d'elles n'a pas de total cumulé. Choisissez des statistiques de consommation.",
-      "heating_statistic_no_data": "Statistiques du chauffage : l'une d'elles n'a pas encore de données.",
-      "water_is_source": "Eau chaude : c'est la source de consommation elle-même. Choisissez la statistique de l'eau chaude seule.",
-      "water_statistic_not_found": "Eau chaude : cette statistique n'existe pas.",
-      "water_statistic_not_energy": "Eau chaude : cette statistique n'est pas une énergie (Wh, kWh…).",
-      "water_statistic_no_sum": "Eau chaude : cette statistique n'a pas de total cumulé. Choisissez une statistique de consommation.",
-      "water_statistic_no_data": "Eau chaude : cette statistique n'a pas encore de données.",
-      "water_in_heating": "Eau chaude : elle fait déjà partie des statistiques du chauffage.",
-      "water_other_energy": "Eau chaude : vos statistiques du chauffage comptent déjà l'eau chaude, sa statistique doit donc avoir la même énergie qu'elles.",
-      "indoor_statistic_not_found": "Thermomètres intérieurs : l'un d'eux ne garde pas de statistiques. Il lui faut la classe d'état measurement.",
-      "indoor_statistic_not_temperature": "Thermomètres intérieurs : l'un d'eux ne mesure pas une température (°C, °F…).",
-      "indoor_statistic_no_mean": "Thermomètres intérieurs : l'un d'eux n'a pas de moyenne horaire. Il lui faut la classe d'état measurement.",
-      "heating_statistic_ours": "Statistiques du chauffage : l'intégration écrit elle-même l'une d'elles. Choisissez les statistiques du chauffage seul.",
-      "water_statistic_ours": "Eau chaude : l'intégration écrit elle-même cette statistique. Choisissez celle de l'eau chaude seule."
+      "heating_is_source": "L'une des statistiques du chauffage est la source de consommation elle-même. Choisissez les statistiques du chauffage seul.",
+      "heating_statistic_not_found": "L'une des statistiques du chauffage n'existe pas.",
+      "heating_statistic_not_energy": "L'une des statistiques du chauffage n'est pas une énergie (Wh, kWh…).",
+      "heating_statistic_no_sum": "L'une des statistiques du chauffage n'a pas de total cumulé. Choisissez des statistiques de consommation.",
+      "heating_statistic_no_data": "L'une des statistiques du chauffage n'a pas encore de données.",
+      "water_is_source": "La statistique de l'eau chaude est la source de consommation elle-même. Choisissez la statistique de l'eau chaude seule.",
+      "water_statistic_not_found": "La statistique de l'eau chaude n'existe pas.",
+      "water_statistic_not_energy": "La statistique de l'eau chaude n'est pas une énergie (Wh, kWh…).",
+      "water_statistic_no_sum": "La statistique de l'eau chaude n'a pas de total cumulé. Choisissez une statistique de consommation.",
+      "water_statistic_no_data": "La statistique de l'eau chaude n'a pas encore de données.",
+      "water_in_heating": "La statistique de l'eau chaude fait déjà partie de celles du chauffage.",
+      "water_other_energy": "Vos statistiques du chauffage comptent déjà l'eau chaude. La statistique de l'eau chaude doit avoir la même énergie qu'elles.",
+      "indoor_statistic_not_found": "Home Assistant ne garde pas de statistiques pour l'un de ces thermomètres. Retirez-le, ou donnez-lui l'attribut state_class: measurement, qui les active.",
+      "indoor_statistic_not_temperature": "L'un de ces thermomètres ne mesure pas une température (°C, °F…).",
+      "indoor_statistic_no_mean": "Home Assistant ne garde pas de moyenne horaire pour l'un de ces thermomètres. Retirez-le, ou donnez-lui l'attribut state_class: measurement, qui l'active.",
+      "heating_statistic_ours": "L'intégration écrit elle-même l'une des statistiques du chauffage. Choisissez les statistiques du chauffage seul.",
+      "water_statistic_ours": "L'intégration écrit elle-même la statistique de l'eau chaude. Choisissez celle de l'eau chaude seule."
     }
   },
   "config_subentries": {
@@ -177,7 +177,7 @@
             "weekend_off_peak": "Heures creuses tout le week-end"
           },
           "data_description": {
-            "name": "Tel qu'il apparaît dans la page Contrats.",
+            "name": "La page Contrats montre le contrat sous ce nom.",
             "off_peak": "Les plages de votre compteur sont sur votre facture ou dans votre espace Enedis. « Autres plages » ouvre une étape pour les saisir.",
             "weekend_off_peak": "Les samedis et dimanches sont facturés au prix des heures creuses toute la journée."
           },
@@ -190,7 +190,7 @@
                 "active_to": "Dernier jour"
               },
               "data_description": {
-                "active_from": "Le premier jour facturé avec ce contrat.",
+                "active_from": "Ce contrat vous est facturé depuis ce jour-là.",
                 "active_to": "Laissez vide s'il est toujours en vigueur."
               }
             }
@@ -198,7 +198,7 @@
         },
         "off_peak": {
           "title": "Heures creuses",
-          "description": "Une plage par case, à l'heure ou à la demi-heure, comme 01:00-07:00 ou 12:30-14:30.",
+          "description": "Saisissez une plage par case, à l'heure ou à la demi-heure, comme 01:00-07:00 ou 12:30-14:30.",
           "data": {
             "off_peak": "Plage"
           }
@@ -212,15 +212,15 @@
             "base": "Base",
             "hc": "Heures creuses",
             "hp": "Heures pleines",
-            "blue_hc": "Jour bleu, heures creuses",
-            "blue_hp": "Jour bleu, heures pleines",
-            "white_hc": "Jour blanc, heures creuses",
-            "white_hp": "Jour blanc, heures pleines",
-            "red_hc": "Jour rouge, heures creuses",
-            "red_hp": "Jour rouge, heures pleines"
+            "blue_hc": "Bleu heures creuses",
+            "blue_hp": "Bleu heures pleines",
+            "white_hc": "Blanc heures creuses",
+            "white_hp": "Blanc heures pleines",
+            "red_hc": "Rouge heures creuses",
+            "red_hp": "Rouge heures pleines"
           },
           "data_description": {
-            "start": "Le jour où ces prix entrent en vigueur.",
+            "start": "Ces prix entrent en vigueur ce jour-là.",
             "end": "Laissez vide si ces prix sont toujours en vigueur.",
             "fixed_per_year": "L'abonnement est réparti sur chaque heure de l'année."
           },
@@ -235,15 +235,15 @@
             "base": "Base",
             "hc": "Heures creuses",
             "hp": "Heures pleines",
-            "blue_hc": "Jour bleu, heures creuses",
-            "blue_hp": "Jour bleu, heures pleines",
-            "white_hc": "Jour blanc, heures creuses",
-            "white_hp": "Jour blanc, heures pleines",
-            "red_hc": "Jour rouge, heures creuses",
-            "red_hp": "Jour rouge, heures pleines"
+            "blue_hc": "Bleu heures creuses",
+            "blue_hp": "Bleu heures pleines",
+            "white_hc": "Blanc heures creuses",
+            "white_hp": "Blanc heures pleines",
+            "red_hc": "Rouge heures creuses",
+            "red_hp": "Rouge heures pleines"
           },
           "data_description": {
-            "start": "Le jour où ces prix entrent en vigueur.",
+            "start": "Ces prix entrent en vigueur ce jour-là.",
             "end": "Laissez vide si ces prix sont toujours en vigueur.",
             "fixed_per_year": "L'abonnement est réparti sur chaque heure de l'année."
           },
@@ -256,10 +256,10 @@
             "fixed_per_year": "Abonnement par an, TTC"
           },
           "data_description": {
-            "price_entity": "Son unité doit être un prix du kWh, comme €/kWh, et il doit garder des statistiques (classe d'état measurement). Les heures d'avant ses premières statistiques n'ont pas de prix.",
+            "price_entity": "Son unité doit être un prix du kWh, comme €/kWh. Home Assistant doit aussi garder ses statistiques, ce que l'attribut state_class: measurement active. Les heures d'avant ses premières statistiques n'ont pas de prix.",
             "fixed_per_year": "L'abonnement est réparti sur chaque heure de l'année."
           },
-          "description": "L'intégration compte chaque heure au prix que ce capteur affichait à cette heure-là, pour toutes les tranches du contrat."
+          "description": "L'intégration compte chaque heure au prix que ce capteur affichait à cette heure-là. Ce prix vaut pour toutes les heures du contrat, pleines ou creuses."
         },
         "reconfigure": {
           "title": "{name}",
@@ -267,7 +267,7 @@
         },
         "remove_period": {
           "title": "Supprimer une période de prix",
-          "description": "La période supprimée ne compte plus dans les coûts de {name} : ces jours-là n'ont plus de prix, sauf si une autre période les couvre.",
+          "description": "La période supprimée ne compte plus dans les coûts de {name}. Ces jours-là n'ont plus de prix, sauf si une autre période les couvre.",
           "data": {
             "period": "Période"
           }
@@ -278,9 +278,9 @@
         "active_to_without_from": "Saisissez aussi le premier jour.",
         "end_before_start": "Le dernier jour est avant le premier.",
         "overlapping_price_period": "Une autre période de prix de ce contrat couvre une partie de ces jours.",
-        "price_entity_not_found": "Ce capteur ne garde pas de statistiques : il lui faut la classe d'état measurement.",
-        "price_entity_not_per_kwh": "Ce capteur ne donne pas un prix du kWh en euros : son unité doit être €/kWh ou EUR/kWh.",
-        "price_entity_no_mean": "Ce capteur n'a pas de moyenne horaire : il lui faut la classe d'état measurement.",
+        "price_entity_not_found": "Home Assistant ne garde pas de statistiques pour ce capteur. Choisissez-en un autre, ou donnez-lui l'attribut state_class: measurement, qui les active.",
+        "price_entity_not_per_kwh": "Ce capteur ne donne pas un prix du kWh en euros. Son unité doit être €/kWh ou EUR/kWh.",
+        "price_entity_no_mean": "Home Assistant ne garde pas de moyenne horaire pour ce capteur. Choisissez-en un autre, ou donnez-lui l'attribut state_class: measurement, qui l'active.",
         "duplicate_name": "Un autre contrat d'électricité porte déjà ce nom.",
         "invalid_off_peak": "Saisissez au moins une plage comme 22:00-06:00, à l'heure ou à la demi-heure.",
         "overlapping_active_period": "Un autre contrat d'électricité était en vigueur pendant une partie de ces jours.",
@@ -302,7 +302,7 @@
       "step": {
         "user": {
           "title": "Contrat de gaz",
-          "description": "Le contrat de gaz donne en euros le gaz du chauffage et de l'eau chaude, dans l'onglet Chauffage.",
+          "description": "Avec un contrat de gaz, l'onglet Chauffage compte aussi en euros le gaz du chauffage et de l'eau chaude.",
           "data": {
             "pricing": "Prix",
             "profile": "Profil du prix repère"
@@ -329,7 +329,7 @@
             "name": "Nom"
           },
           "data_description": {
-            "name": "Tel qu'il apparaît sur la page de l'intégration."
+            "name": "La page de l'intégration montre le contrat sous ce nom."
           },
           "sections": {
             "active_period": {
@@ -340,7 +340,7 @@
                 "active_to": "Dernier jour"
               },
               "data_description": {
-                "active_from": "Le premier jour facturé avec ce contrat. Vide, il a toujours été en vigueur.",
+                "active_from": "Ce contrat vous est facturé depuis ce jour-là. Si le champ est vide, il a toujours été en vigueur.",
                 "active_to": "Laissez vide s'il est toujours en vigueur."
               }
             }
@@ -355,7 +355,7 @@
             "price": "Prix du kWh, TTC"
           },
           "data_description": {
-            "start": "Le jour où ces prix entrent en vigueur.",
+            "start": "Ces prix entrent en vigueur ce jour-là.",
             "end": "Laissez vide si ces prix sont toujours en vigueur.",
             "fixed_per_year": "L'abonnement est réparti sur chaque jour de l'année."
           },
@@ -370,7 +370,7 @@
             "price": "Prix du kWh, TTC"
           },
           "data_description": {
-            "start": "Le jour où ces prix entrent en vigueur.",
+            "start": "Ces prix entrent en vigueur ce jour-là.",
             "end": "Laissez vide si ces prix sont toujours en vigueur.",
             "fixed_per_year": "L'abonnement est réparti sur chaque jour de l'année."
           },
@@ -383,7 +383,7 @@
             "fixed_per_year": "Abonnement par an, TTC"
           },
           "data_description": {
-            "price_entity": "Son unité doit être un prix du kWh, comme €/kWh, et il doit garder des statistiques (classe d'état measurement). Les heures d'avant ses premières statistiques n'ont pas de prix.",
+            "price_entity": "Son unité doit être un prix du kWh, comme €/kWh. Home Assistant doit aussi garder ses statistiques, ce que l'attribut state_class: measurement active. Les heures d'avant ses premières statistiques n'ont pas de prix.",
             "fixed_per_year": "L'abonnement est réparti sur chaque jour de l'année."
           },
           "description": "L'intégration compte le gaz de chaque heure au prix que ce capteur affichait à cette heure-là."
@@ -394,7 +394,7 @@
         },
         "remove_period": {
           "title": "Supprimer une période de prix",
-          "description": "La période supprimée ne compte plus dans les coûts de {name} : ces jours-là n'ont plus de prix, sauf si une autre période les couvre.",
+          "description": "La période supprimée ne compte plus dans les coûts de {name}. Ces jours-là n'ont plus de prix, sauf si une autre période les couvre.",
           "data": {
             "period": "Période"
           }
@@ -405,9 +405,9 @@
         "active_to_without_from": "Saisissez aussi le premier jour.",
         "end_before_start": "Le dernier jour est avant le premier.",
         "overlapping_price_period": "Une autre période de prix de ce contrat couvre une partie de ces jours.",
-        "price_entity_not_found": "Ce capteur ne garde pas de statistiques : il lui faut la classe d'état measurement.",
-        "price_entity_not_per_kwh": "Ce capteur ne donne pas un prix du kWh en euros : son unité doit être €/kWh ou EUR/kWh.",
-        "price_entity_no_mean": "Ce capteur n'a pas de moyenne horaire : il lui faut la classe d'état measurement.",
+        "price_entity_not_found": "Home Assistant ne garde pas de statistiques pour ce capteur. Choisissez-en un autre, ou donnez-lui l'attribut state_class: measurement, qui les active.",
+        "price_entity_not_per_kwh": "Ce capteur ne donne pas un prix du kWh en euros. Son unité doit être €/kWh ou EUR/kWh.",
+        "price_entity_no_mean": "Home Assistant ne garde pas de moyenne horaire pour ce capteur. Choisissez-en un autre, ou donnez-lui l'attribut state_class: measurement, qui l'active.",
         "duplicate_name": "Un autre contrat de gaz porte déjà ce nom.",
         "overlapping_active_period": "Un autre contrat de gaz était en vigueur pendant une partie de ces jours."
       },
@@ -423,7 +423,7 @@
     "kind": {
       "options": {
         "base": "Base : un seul prix, à toute heure",
-        "hphc": "Heures pleines – heures creuses : deux prix selon l'heure",
+        "hphc": "Heures pleines / heures creuses : deux prix selon l'heure",
         "tempo": "Tempo : six prix selon l'heure et la couleur du jour"
       }
     },
@@ -496,10 +496,10 @@
   },
   "exceptions": {
     "recorder_starting": {
-      "message": "Des statistiques doivent être réécrites, une fois Home Assistant démarré. Nouvel essai plus tard."
+      "message": "Des statistiques doivent être réécrites, une fois Home Assistant démarré. L'intégration réessaiera toute seule."
     },
     "recorder_busy": {
-      "message": "L'enregistreur écrit encore des statistiques précédentes. Nouvel essai plus tard."
+      "message": "L'enregistreur écrit encore des statistiques précédentes. L'intégration réessaiera toute seule."
     },
     "sources_unavailable": {
       "message": "Impossible de télécharger les données dont les contrats ont besoin : {missing}."
@@ -508,13 +508,13 @@
       "message": "Cette entrée Electricity Contracts n'existe pas."
     },
     "entry_not_loaded": {
-      "message": "{title} n'est pas chargée."
+      "message": "La source {title} n'est pas chargée."
     },
     "end_before_start": {
       "message": "Le dernier jour est avant le premier."
     },
     "unknown_contracts": {
-      "message": "Contrats inconnus : {names}."
+      "message": "Ces contrats n'existent pas : {names}."
     },
     "recompute_failed": {
       "message": "Les statistiques n'ont pas été réécrites : {error}"
@@ -531,7 +531,7 @@
     },
     "prices_unavailable": {
       "title": "Les tarifs réglementés ne se mettent plus à jour",
-      "description": "Les tarifs réglementés n'ont pas pu être téléchargés depuis data.gouv.fr depuis le {since} ({error}). {title} garde les prix déjà connus ; un changement de prix publié depuis n'est pas appliqué tant que le téléchargement ne fonctionne pas."
+      "description": "Depuis le {since}, {title} n'arrive plus à télécharger les tarifs réglementés sur data.gouv.fr ({error}). Les prix déjà connus restent. Un changement de prix publié depuis ne s'appliquera que quand le téléchargement fonctionnera à nouveau."
     },
     "rte_credentials_refused": {
       "title": "RTE refuse les identifiants",
@@ -546,12 +546,12 @@
       "description": "Les tarifs réglementés n'ont pas de prix pour ce type de contrat à {kva} kVA le {day} : les coûts de {contract} s'arrêtent ce jour-là. Vérifiez la puissance souscrite de {contract}, ou saisissez ses prix à la main."
     },
     "weather_unavailable": {
-      "title": "La météo Open-Meteo ne peut pas être mise à jour",
-      "description": "La température extérieure n'a pas pu être téléchargée sur Open-Meteo depuis le {since} ({error}). {title} garde les heures déjà connues, et les coûts n'en dépendent pas."
+      "title": "La météo d'Open-Meteo ne se met plus à jour",
+      "description": "Depuis le {since}, {title} n'arrive plus à télécharger la température extérieure sur Open-Meteo ({error}). Les heures déjà connues restent, et les coûts n'en dépendent pas."
     },
     "gas_prices_unavailable": {
       "title": "Le prix repère du gaz ne se met plus à jour",
-      "description": "Le prix repère du gaz n'a pas pu être téléchargé sur le site de la CRE depuis le {since} ({error}). {title} garde les prix déjà connus. Le gaz des jours sans prix connu n'est compté qu'en kWh, jusqu'à ce que le téléchargement fonctionne à nouveau."
+      "description": "Depuis le {since}, {title} n'arrive plus à télécharger le prix repère du gaz sur le site de la CRE ({error}). Les prix déjà connus restent. Le gaz des jours sans prix connu n'est compté qu'en kWh, jusqu'à ce que le téléchargement fonctionne à nouveau."
     }
   },
   "services": {
@@ -561,29 +561,29 @@
       "fields": {
         "config_entry_id": {
           "name": "Source de consommation",
-          "description": "L'entrée Electricity Contracts à recalculer."
+          "description": "Choisissez la source à recalculer."
         }
       }
     },
     "compare": {
       "name": "Comparer les contrats",
-      "description": "Renvoie ce qu'a coûté chaque contrat entre deux jours, tranche par tranche, avec le coût réel et le meilleur contrat.",
+      "description": "Renvoie ce qu'a coûté chaque contrat entre deux jours, avec le détail des heures pleines et creuses, le coût réel et le meilleur contrat.",
       "fields": {
         "config_entry_id": {
           "name": "Source de consommation",
-          "description": "L'entrée Electricity Contracts dont comparer les contrats."
+          "description": "Choisissez la source dont vous voulez comparer les contrats."
         },
         "start": {
           "name": "Premier jour",
-          "description": "Premier jour comparé."
+          "description": "La comparaison commence ce jour-là."
         },
         "end": {
           "name": "Dernier jour",
-          "description": "Dernier jour comparé, inclus."
+          "description": "La comparaison finit à la fin de ce jour-là."
         },
         "contracts": {
           "name": "Contrats",
-          "description": "Noms des contrats à comparer ; tous si vide."
+          "description": "Saisissez les noms des contrats à comparer. Si le champ est vide, tous sont comparés."
         }
       }
     }

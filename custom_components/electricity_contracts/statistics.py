@@ -118,14 +118,14 @@ _TRANCHE_NAMES: Mapping[str, Mapping[Tranche, str]] = {
     },
     "fr": {
         Tranche.BASE: "base",
-        Tranche.HC: "HC",
-        Tranche.HP: "HP",
-        Tranche.BLUE_HC: "Bleu HC",
-        Tranche.BLUE_HP: "Bleu HP",
-        Tranche.WHITE_HC: "Blanc HC",
-        Tranche.WHITE_HP: "Blanc HP",
-        Tranche.RED_HC: "Rouge HC",
-        Tranche.RED_HP: "Rouge HP",
+        Tranche.HC: "Heures creuses",
+        Tranche.HP: "Heures pleines",
+        Tranche.BLUE_HC: "Bleu heures creuses",
+        Tranche.BLUE_HP: "Bleu heures pleines",
+        Tranche.WHITE_HC: "Blanc heures creuses",
+        Tranche.WHITE_HP: "Blanc heures pleines",
+        Tranche.RED_HC: "Rouge heures creuses",
+        Tranche.RED_HP: "Rouge heures pleines",
     },
 }
 
