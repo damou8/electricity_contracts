@@ -1,6 +1,6 @@
 """Compare contracts over a window, from the cost statistics."""
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from typing import Any, Literal
@@ -15,7 +15,7 @@ from homeassistant.util import dt as dt_util
 from .const import FRANCE_TIME_ZONE
 from .costing import cent_difference, rounded
 from .data import Contract
-from .readers import HOUR, hourly_changes, read_changes
+from .readers import HOUR, hourly_changes, local_day, read_changes
 from .statistics import ActualStatistics, CostingStatus, StatisticsWriter
 
 # kWh: the same hours summed through different statistics.
@@ -105,6 +105,12 @@ DAY = vol.All(cv.date, vol.Range(min=date(2000, 1, 1), max=date(2099, 12, 31)))
 """A day asked for: far from the limits of dates, where a day after overflows."""
 
 
+type NarrowWindow = Callable[
+    [CostingStatus, Sequence[Contract], datetime, datetime], tuple[datetime, datetime]
+]
+"""How a window asked for is narrowed to the hours it can show."""
+
+
 def costed(status: CostingStatus, contracts: Sequence[Contract]) -> list[Contract]:
     """Return the contracts with hours costed.
 
@@ -167,6 +173,33 @@ def compared_window(
     return start, max(end, start)
 
 
+def followed_window(
+    status: CostingStatus,
+    contracts: Sequence[Contract],
+    start: datetime,
+    end: datetime,
+) -> tuple[datetime, datetime]:
+    """Narrow a window to the hours the actual cost can be followed over.
+
+    Unlike `compared_window`, a contract that was never in force doesn't count.
+    One in force with later first prices, like those of a new sensor, only counts
+    when no other contract was in force before them.
+    """
+    start, end = narrow_window(status, contracts, start, end)
+    if end <= start:
+        return start, end
+    first_day, last_day = local_day(start), local_day(end - HOUR)
+    firsts = [
+        status.contracts[contract.uid].first_hour or start
+        for contract in costed(status, contracts)
+        if contract.active_from is not None
+        and contract.active_from <= last_day
+        and (contract.active_to is None or contract.active_to >= first_day)
+    ]
+    start = max(start, min(firsts, default=start))
+    return start, max(end, start)
+
+
 async def async_compare(  # noqa: PLR0913 - the window, the contracts and where to read
     hass: HomeAssistant,
     *,
@@ -175,15 +208,17 @@ async def async_compare(  # noqa: PLR0913 - the window, the contracts and where 
     contracts: Sequence[Contract],
     start: datetime,
     end: datetime,
+    narrow: NarrowWindow = compared_window,
 ) -> Comparison:
     """Read what each contract cost between `start` and `end` (UTC).
 
     The window is narrowed to the hours every contract has been costed for, so
     the contracts are compared over the same consumption. Contracts with no hour
-    costed are left out.
+    costed are left out. `followed_window` keeps the hours of the actual cost
+    instead: a contract newer than them has fewer hours than the others.
     """
     contracts = costed(status, contracts)
-    start, end = compared_window(status, contracts, start, end)
+    start, end = narrow(status, contracts, start, end)
     ids: list[str] = []
     contract_ids = {
         contract.uid: writer.contract_statistics(contract.uid, contract.kind)
@@ -282,10 +317,12 @@ async def async_series(
         contract.uid: writer.contract_statistics(contract.uid, contract.kind).total
         for contract in contracts
     }
-    # Every contract costs the same consumption.
+    # Every contract costs the same consumption, except one that starts later than
+    # the window (`followed_window`): the one with the most kWh has every hour.
+    longest = max(comparison.contracts, key=lambda item: item.energy, default=None)
     energy_id = (
-        writer.contract_statistics(contracts[0].uid, contracts[0].kind).energy
-        if contracts
+        writer.contract_statistics(longest.contract.uid, longest.contract.kind).energy
+        if longest
         else None
     )
     ids = [*totals.values(), *([energy_id] if energy_id else [])]

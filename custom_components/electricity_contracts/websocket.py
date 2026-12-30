@@ -25,11 +25,16 @@ from homeassistant.helpers.recorder import get_instance
 from .bill import Bill, async_bill
 from .comparison import (
     DAY,
+    Bucket,
+    Comparison,
     GroupBy,
+    NarrowWindow,
     async_compare,
     async_series,
+    compared_window,
     comparison_response,
     data_end,
+    followed_window,
 )
 from .const import CONF_TEMPERATURE, DOMAIN, FRANCE_TIME_ZONE
 from .coordinator import (
@@ -284,7 +289,8 @@ async def ws_compare(
 ) -> None:
     """Compare every contract from one day to another, both included.
 
-    The series is split by day up to two months, by month beyond.
+    The series is split by day up to two months, by month beyond. `followed` holds
+    the same over the hours of the actual cost, None when they are the same hours.
     """
     if (entry := _loaded_entry(hass, connection, msg)) is None or (
         window := _window(connection, msg)
@@ -292,14 +298,7 @@ async def ws_compare(
         return
     start, end = window
     coordinator: ElectricityContractsCoordinator = entry.runtime_data
-    comparison = await async_compare(
-        hass,
-        writer=coordinator.costing,
-        status=coordinator.data.costing,
-        contracts=contracts(entry),
-        start=day_start(start),
-        end=day_end(end),
-    )
+    status = coordinator.data.costing
     source_id = source_statistic(entry)
     days = (
         await get_instance(hass).async_add_executor_job(
@@ -313,43 +312,73 @@ async def ws_compare(
         else {}
     )
     group_by: GroupBy = "day" if (end - start).days < _MAX_DAYS_BY_DAY else "month"
-    series = await async_series(
-        hass,
-        writer=coordinator.costing,
-        comparison=comparison,
-        group_by=group_by,
-        days=days,
+
+    async def compare(narrow: NarrowWindow) -> dict[str, Any]:
+        """Return the totals and the series over the window once narrowed."""
+        comparison = await async_compare(
+            hass,
+            writer=coordinator.costing,
+            status=status,
+            contracts=contracts(entry),
+            start=day_start(start),
+            end=day_end(end),
+            narrow=narrow,
+        )
+        series = await async_series(
+            hass,
+            writer=coordinator.costing,
+            comparison=comparison,
+            group_by=group_by,
+            days=days,
+        )
+        return _comparison(comparison, series, group_by, days)
+
+    asked = (status, contracts(entry), day_start(start), day_end(end))
+    response = await compare(compared_window)
+    # The actual cost doesn't stop at the first price of a contract it is only
+    # compared with.
+    response["followed"] = (
+        await compare(followed_window)
+        if followed_window(*asked) != compared_window(*asked)
+        else None
     )
-    connection.send_result(
-        msg["id"],
-        {
-            **comparison_response(comparison),
-            "group_by": group_by,
-            # The days the Linky only gave in total: kWh without a cost.
-            "daily": (
-                {
-                    "first": min(days).isoformat(),
-                    "last": max(days).isoformat(),
-                    "energy": round(sum(days.values()), 3),
-                }
-                if days
-                else None
-            ),
-            "series": [
-                {
-                    "start": bucket.start.isoformat(),
-                    "energy": round(bucket.energy, 3),
-                    "contracts": {
-                        uid: round(cost, 2) for uid, cost in bucket.contracts.items()
-                    },
-                    "actual": rounded(bucket.actual, 2),
-                    "daily": bucket.daily,
-                    "daily_energy": round(bucket.daily_energy, 3),
-                }
-                for bucket in series
-            ],
-        },
-    )
+    connection.send_result(msg["id"], response)
+
+
+def _comparison(
+    comparison: Comparison,
+    series: list[Bucket],
+    group_by: GroupBy,
+    days: dict[date, float],
+) -> dict[str, Any]:
+    """Describe a comparison and its split into days or months."""
+    return {
+        **comparison_response(comparison),
+        "group_by": group_by,
+        # The days the Linky only gave in total: kWh without a cost.
+        "daily": (
+            {
+                "first": min(days).isoformat(),
+                "last": max(days).isoformat(),
+                "energy": round(sum(days.values()), 3),
+            }
+            if days
+            else None
+        ),
+        "series": [
+            {
+                "start": bucket.start.isoformat(),
+                "energy": round(bucket.energy, 3),
+                "contracts": {
+                    uid: round(cost, 2) for uid, cost in bucket.contracts.items()
+                },
+                "actual": rounded(bucket.actual, 2),
+                "daily": bucket.daily,
+                "daily_energy": round(bucket.daily_energy, 3),
+            }
+            for bucket in series
+        ],
+    }
 
 
 @websocket_command(

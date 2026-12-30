@@ -1270,8 +1270,9 @@ tfoot td { font-weight: 600; border-bottom: none; }
   .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 0; }
   .kpi .value { font-size: 22px; }
   .nav .label { min-width: 7em; }
-  .tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0; }
-  .tabs button { padding: 0 4px; }
+  /* All the tabs on one line, each as wide as its name needs. */
+  .tabs { gap: 0; }
+  .tabs button { flex: 1 1 auto; padding: 0 4px; }
   /* The periods scroll sideways rather than wrapping on a phone. */
   .filters > .segmented { flex-wrap: nowrap; overflow-x: auto; max-width: 100%; }
   .filters > .segmented button { flex: none; }
@@ -1501,7 +1502,7 @@ class ElectricityContractsPanel extends HTMLElement {
     this._month = null;
     this._custom = null;
     this._request = null;
-    this._data = null;
+    this._loaded = null;
     this._error = null;
     this._views = { time: "chart", cumulative: "chart", tranches: "chart", dpe: "chart" };
     this._tab = "follow";
@@ -1774,7 +1775,7 @@ class ElectricityContractsPanel extends HTMLElement {
     this._renderFilters();
     const meterless = entry && entry.meter === false;
     if (!entry || (!entry.last_day && !meterless) || !entry.contracts.length) {
-      this._data = null;
+      this._loaded = null;
       this._renderContent();
       return;
     }
@@ -1811,14 +1812,15 @@ class ElectricityContractsPanel extends HTMLElement {
           : null,
       ]);
       if (count !== this._loadCount) return;
-      if (data && data.series) {
-        // The time chart also shows the days only known in total; the other
-        // charts compare costs, so they keep the buckets with costed hours.
-        data.energySeries = data.series;
-        data.series = data.series.filter((bucket) => !costless(bucket));
+      // The time chart also shows the days only known in total; the other
+      // charts compare costs, so they keep the buckets with costed hours.
+      for (const part of [data, data.followed]) {
+        if (!part || !part.series) continue;
+        part.energySeries = part.series;
+        part.series = part.series.filter((bucket) => !costless(bucket));
       }
       this._request = window;
-      this._data = data;
+      this._loaded = data;
       this._insights = insights;
       this._insightsError = insightsError;
       this._heating = heating;
@@ -1827,7 +1829,7 @@ class ElectricityContractsPanel extends HTMLElement {
       this._error = null;
     } catch (error) {
       if (count !== this._loadCount) return;
-      this._data = null;
+      this._loaded = null;
       this._error = error.message || String(error);
     }
     this._content.classList.remove("loading");
@@ -1938,7 +1940,7 @@ class ElectricityContractsPanel extends HTMLElement {
         onchange: (event) => {
           this._entryId = event.target.value;
           this._resetPeriod();
-          this._data = null;
+          this._loaded = null;
           // The header shows the Tempo days left of the insights: not those of
           // the former source while the new ones load.
           this._insights = null;
@@ -2047,6 +2049,13 @@ class ElectricityContractsPanel extends HTMLElement {
       children.push(h("div", { class: "window" }, parts.join(" · ")));
     }
     this._filters.replaceChildren(...children);
+  }
+
+  // The period's costs. The contracts are compared from the first price of each;
+  // the other tabs follow the actual cost, which may start before.
+  get _data() {
+    const data = this._loaded;
+    return (data && this._tab !== "compare" && data.followed) || data;
   }
 
   // Whether the period has hours costed.
@@ -4133,7 +4142,8 @@ class ElectricityContractsPanel extends HTMLElement {
       outline.setAttribute("x", x - 1.5);
       outline.setAttribute("y", y - 1.5);
       const label = this._dayLabel(date, { weekday: "long", day: "numeric", month: "long" });
-      detail.replaceChildren(
+      // Unlike `h`, `replaceChildren` would write a missing part as "null".
+      const parts = [
         h(
           "strong",
           {},
@@ -4143,7 +4153,8 @@ class ElectricityContractsPanel extends HTMLElement {
         h("span", {}, this._kwh(day.energy)),
         day.cost !== null ? h("span", {}, this._money(day.cost)) : null,
         day.temperature !== null ? h("span", { class: "sub" }, this._degrees(day.temperature)) : null,
-      );
+      ];
+      detail.replaceChildren(...parts.filter(Boolean));
       // Keep the day in view when the grid scrolls.
       if (container.scrollWidth > container.clientWidth) {
         container.scrollLeft = Math.max(0, x - container.clientWidth / 2);
