@@ -56,15 +56,33 @@ from .test_sensor import sensor
 from .test_statistics import PREFIX, last_sum, refresh, setup_entry
 from .test_websocket import result
 
-DYNAMIC = contract_subentry(
-    "Dynamic",
-    uid="dyn00001",
+
+def _dynamic(active_from: str | None = None) -> Any:
+    """Return a contract priced by the sensor."""
+    return contract_subentry(
+        "Dynamic",
+        uid="dyn00001",
+        kind=ContractKind.BASE,
+        pricing=PRICING_ENTITY,
+        price_entity=PRICE_ID,
+        # 1 € an hour.
+        fixed_per_year=365 * 24.0,
+        active_from=active_from,
+    )
+
+
+DYNAMIC = _dynamic(active_from="2026-01-01")
+DYNAMIC_OFFER = _dynamic()
+DYNAMIC_FROM_2_MARCH = _dynamic(active_from="2026-03-02")
+BASE_SINCE_2024 = contract_subentry(
+    "Base", uid="base0001", kind=ContractKind.BASE, active_from="2024-01-01"
+)
+BASE_UNTIL_1_MARCH = contract_subentry(
+    "Base",
+    uid="base0001",
     kind=ContractKind.BASE,
-    pricing=PRICING_ENTITY,
-    price_entity=PRICE_ID,
-    # 1 € an hour.
-    fixed_per_year=365 * 24.0,
-    active_from="2026-01-01",
+    active_from="2024-01-01",
+    active_to="2026-03-01",
 )
 DYN = f"{PREFIX}_dyn00001"
 # Gas heating alone, without hot water.
@@ -130,6 +148,84 @@ async def test_compared_from_the_first_price(hass: HomeAssistant) -> None:
     await hass.async_block_till_done()
     status = entry.runtime_data.data.costing
     assert status.contracts["dyn00001"].first_hour == second_day
+
+
+@pytest.mark.usefixtures("statistic", "sources")
+@pytest.mark.parametrize(
+    ("subentries", "followed"),
+    [
+        # Only compared with: the actual cost keeps its first day.
+        pytest.param([BASE_SINCE_2024, DYNAMIC_OFFER], "2026-03-01", id="offer"),
+        # Whatever their order.
+        pytest.param([DYNAMIC_OFFER, BASE_SINCE_2024], "2026-03-01", id="offer_first"),
+        # In force after another contract: the cost of both is followed.
+        pytest.param(
+            [BASE_UNTIL_1_MARCH, DYNAMIC_FROM_2_MARCH], "2026-03-01", id="switch"
+        ),
+        # Alone in force: nothing was priced before its first price.
+        pytest.param([DYNAMIC], None, id="alone"),
+    ],
+)
+async def test_actual_cost_before_the_first_price_of_a_sensor(
+    hass: HomeAssistant,
+    hass_ws_client: WebSocketGenerator,
+    subentries: list[Any],
+    followed: str | None,
+) -> None:
+    # Midnight on 2 March, French time: the sensor's first price.
+    await add_price(hass, [0.3] * 25, first=23)
+    entry = await setup_entry(hass, make_entry(subentries))
+    response = await result(
+        hass_ws_client,
+        hass,
+        type=f"{DOMAIN}/compare",
+        entry_id=entry.entry_id,
+        start="2026-03-01",
+        end="2026-03-31",
+    )
+    # The contracts are still compared over the same hours.
+    assert response["start"][:10] == "2026-03-02"
+    assert [bucket["start"] for bucket in response["series"]] == [
+        "2026-03-02",
+        "2026-03-03",
+    ]
+    if followed is None:
+        assert response["followed"] is None
+        return
+    whole = response["followed"]
+    assert whole["start"][:10] == followed
+    assert whole["end"] == response["end"]
+    assert [bucket["start"] for bucket in whole["series"]] == [
+        "2026-03-01",
+        "2026-03-02",
+        "2026-03-03",
+    ]
+    # 48 hours of 0.5 kWh, against 25.
+    assert sum(bucket["energy"] for bucket in whole["series"]) == pytest.approx(24)
+    assert whole["actual"]["energy"] == pytest.approx(24)
+    assert response["actual"]["energy"] == pytest.approx(12.5)
+    assert sum(bucket["actual"] for bucket in whole["series"]) == pytest.approx(
+        whole["actual"]["total_cost"], abs=0.02
+    )
+
+
+@pytest.mark.usefixtures("statistic", "sources")
+async def test_actual_cost_before_every_price_of_a_sensor(
+    hass: HomeAssistant, hass_ws_client: WebSocketGenerator
+) -> None:
+    await add_price(hass, [0.3] * 25, first=23)
+    entry = await setup_entry(hass, make_entry([BASE_SINCE_2024, DYNAMIC_OFFER]))
+    response = await result(
+        hass_ws_client,
+        hass,
+        type=f"{DOMAIN}/compare",
+        entry_id=entry.entry_id,
+        start="2026-03-01",
+        end="2026-03-01",
+    )
+    # Nothing to compare that day, but it did cost something.
+    assert response["series"] == []
+    assert response["followed"]["actual"]["energy"] == pytest.approx(11.5)
 
 
 @pytest.mark.usefixtures("statistic", "sources")
